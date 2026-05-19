@@ -1,0 +1,14 @@
+{
+  "name": "@alphatv/eslint-config",
+  "version": "0.0.0",
+  "private": true,
+  "files": ["base.js", "next.js"],
+  "devDependencies": {
+    "@next/eslint-plugin-next": "^15.0.0",
+    "@typescript-eslint/eslint-plugin": "^8.0.0",
+    "@typescript-eslint/parser": "^8.0.0",
+    "eslint-config-turbo": "^2.0.0",
+    "eslint-plugin-react": "^7.37.0",
+    "eslint-plugin-react-hooks": "^5.0.0"
+  }
+}

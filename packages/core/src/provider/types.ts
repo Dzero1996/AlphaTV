@@ -1,0 +1,135 @@
+import { z } from "zod";
+export { Capability } from "../types";
+import { Capability } from "../types";
+
+// ---- Input types ----
+
+export interface TextToImageInput {
+  prompt: string;
+  negativePrompt?: string;
+  width?: number;
+  height?: number;
+  steps?: number;
+  seed?: number;
+  model?: string;
+  options?: Record<string, unknown>;
+}
+
+export interface TextToVideoInput {
+  prompt: string;
+  negativePrompt?: string;
+  width?: number;
+  height?: number;
+  duration?: number;
+  fps?: number;
+  model?: string;
+  options?: Record<string, unknown>;
+}
+
+export interface ImageToVideoInput {
+  imageUrl: string;
+  prompt?: string;
+  duration?: number;
+  model?: string;
+  options?: Record<string, unknown>;
+}
+
+export interface ImageToImageInput {
+  imageUrl: string;
+  prompt: string;
+  negativePrompt?: string;
+  width?: number;
+  height?: number;
+  steps?: number;
+  seed?: number;
+  model?: string;
+  options?: Record<string, unknown>;
+}
+
+export interface LLMInput {
+  prompt: string;
+  systemPrompt?: string;
+  model?: string;
+  maxTokens?: number;
+  temperature?: number;
+  options?: Record<string, unknown>;
+}
+
+export interface LLMStructuredInput {
+  prompt: string;
+  systemPrompt?: string;
+  schema: z.ZodSchema;
+  model?: string;
+  maxTokens?: number;
+  temperature?: number;
+  options?: Record<string, unknown>;
+}
+
+// ---- Output types ----
+
+export interface GenerationResult {
+  id: string;
+  status: "processing" | "completed" | "failed";
+  outputUrls?: string[];
+  progress?: number;
+  metadata?: Record<string, unknown>;
+  error?: string;
+}
+
+// ---- Capability interfaces ----
+
+export interface TextToImageCapability {
+  readonly capability: Capability.TextToImage;
+  generateImage(input: TextToImageInput): Promise<GenerationResult>;
+}
+
+export interface TextToVideoCapability {
+  readonly capability: Capability.TextToVideo;
+  generateVideo(input: TextToVideoInput): Promise<GenerationResult>;
+}
+
+export interface ImageToVideoCapability {
+  readonly capability: Capability.ImageToVideo;
+  generateVideoFromImage(input: ImageToVideoInput): Promise<GenerationResult>;
+}
+
+export interface ImageToImageCapability {
+  readonly capability: Capability.ImageToImage;
+  generateImageFromImage(input: ImageToImageInput): Promise<GenerationResult>;
+}
+
+export interface VideoToVideoCapability {
+  readonly capability: Capability.VideoToVideo;
+  generateVideoFromVideo(input: ImageToVideoInput): Promise<GenerationResult>;
+}
+
+export interface LLMCapability {
+  readonly capability: Capability.LLM;
+  complete(input: LLMInput): Promise<string>;
+  completeStructured<T>(input: LLMStructuredInput): Promise<T>;
+}
+
+export type ProviderCapability =
+  | TextToImageCapability
+  | TextToVideoCapability
+  | ImageToVideoCapability
+  | ImageToImageCapability
+  | VideoToVideoCapability
+  | LLMCapability;
+
+// ---- Provider definition ----
+
+export interface AIProvider {
+  id: string;
+  name: string;
+  description: string;
+  category: "image" | "video" | "llm" | "multimodal";
+  capabilities: Capability[];
+  configSchema: z.ZodSchema;
+}
+
+export interface ProviderAdapter {
+  readonly provider: AIProvider;
+  readonly capabilities: ProviderCapability[];
+  getCapability<T extends ProviderCapability>(type: Capability): T | undefined;
+}

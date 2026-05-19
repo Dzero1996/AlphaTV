@@ -1,0 +1,37 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "Bash(npm --version)",
+      "Bash(npx --version)",
+      "Bash(pnpm --version)",
+      "Bash(pnpm -v)",
+      "Bash(pnpm install *)",
+      "Bash(pnpm approve-builds *)",
+      "Bash(pnpm --filter @alphatv/db run db:generate)",
+      "Bash(pnpm --filter @alphatv/core run typecheck)",
+      "Bash(pnpm --filter @alphatv/db run typecheck)",
+      "Bash(pnpm --filter @alphatv/auth run typecheck)",
+      "Bash(pnpm --filter @alphatv/web run typecheck)",
+      "Bash(pnpm --filter @alphatv/web add @radix-ui/react-avatar)",
+      "Bash(pnpm --filter @alphatv/worker run typecheck)",
+      "Bash(pnpm run *)",
+      "Bash(pnpm remove *)",
+      "Bash(pnpm add *)",
+      "Bash(pnpm --filter @alphatv/tailwind-config remove tailwindcss)",
+      "Bash(pnpm --filter @alphatv/tailwind-config add -D \"tailwindcss@^3.4.0\")",
+      "Bash(node -e \"const pkg = require\\('./package.json'\\); console.log\\('tailwindcss:', pkg.devDependencies?.tailwindcss || 'NOT FOUND'\\)\")",
+      "Bash(npx tsc *)",
+      "Bash(pnpm --filter @alphatv/db add -D @types/node)",
+      "Bash(winget search *)",
+      "PowerShell(winget list --name PostgreSQL 2>$null)",
+      "PowerShell(Get-ChildItem \"C:\\\\Program Files\\\\PostgreSQL\\\\17\\\\bin\" | Where-Object { $_.Name -match \"^\\(psql|pg_isready|pg_ctl\\)\\\\.\" } | Select-Object Name)",
+      "PowerShell(Get-Service -Name \"postgresql-x64-17\" -ErrorAction SilentlyContinue)",
+      "PowerShell(& \"C:\\\\Program Files\\\\PostgreSQL\\\\17\\\\bin\\\\psql.exe\" -U postgres -p 5433 -c \"SELECT 1 AS connected;\")",
+      "PowerShell(Get-Process -Name \"psql\" -ErrorAction SilentlyContinue)",
+      "PowerShell(& \"C:\\\\Program Files\\\\PostgreSQL\\\\17\\\\bin\\\\pg_ctl.exe\" reload -D \"C:\\\\Program Files\\\\PostgreSQL\\\\17\\\\data\")",
+      "PowerShell(& \"C:\\\\Program Files\\\\PostgreSQL\\\\17\\\\bin\\\\psql.exe\" -U postgres -p 5433 -c \"ALTER USER postgres PASSWORD 'alphatv';\")",
+      "PowerShell($env:PGPASSWORD = \"\"; & \"C:\\\\Program Files\\\\PostgreSQL\\\\17\\\\bin\\\\psql.exe\" -U postgres -p 5433 -c \"ALTER USER postgres PASSWORD 'alphatv';\")"
+    ]
+  }
+}

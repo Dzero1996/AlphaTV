@@ -1,0 +1,23 @@
+{
+  "name": "@alphatv/worker",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@alphatv/core": "workspace:*",
+    "@alphatv/db": "workspace:*",
+    "pg-boss": "^10.0.0"
+  },
+  "devDependencies": {
+    "@alphatv/typescript-config": "workspace:*",
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}
