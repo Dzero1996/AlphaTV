@@ -1,4 +1,4 @@
-import { router, protectedProcedure, publicProcedure } from "@/lib/trpc/server";
+import { router, protectedProcedure } from "@/lib/trpc/server";
 import { CreateProjectSchema, UpdateProjectSchema } from "@alphatv/core";
 import { z } from "zod";
 

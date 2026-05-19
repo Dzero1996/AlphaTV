@@ -24,6 +24,7 @@ export const providerRouter = router({
       description: p.description,
       category: p.category,
       capabilities: p.capabilities,
+      configFields: p.configFields,
     }));
   }),
 
@@ -32,7 +33,7 @@ export const providerRouter = router({
       where: { userId: ctx.user.id },
       orderBy: { createdAt: "desc" },
     });
-    return configs.map((c) => ({
+    return configs.map((c: { id: string; providerId: string; label: string; isDefault: boolean; config: string }) => ({
       id: c.id,
       providerId: c.providerId,
       label: c.label,

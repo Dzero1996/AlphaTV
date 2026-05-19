@@ -3,32 +3,36 @@
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import { FolderOpen, Film, Image, Play } from "lucide-react";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 
 export default function DashboardPage() {
+  const t = useTranslations("dashboard");
+  const c = useTranslations("common");
+  const p = useTranslations("projects");
   const { data: projects } = trpc.project.list.useQuery();
 
   const stats = [
     {
-      label: "Projects",
+      label: t("totalProjects"),
       value: projects?.length ?? 0,
       icon: FolderOpen,
       href: "/projects",
     },
     {
-      label: "Workflows",
-      value: projects?.reduce((sum, p) => sum + p._count.workflows, 0) ?? 0,
+      label: t("totalWorkflows"),
+      value: projects?.reduce((sum: number, proj: { _count: { workflows: number } }) => sum + proj._count.workflows, 0) ?? 0,
       icon: Film,
       href: "/projects",
     },
     {
-      label: "Assets",
-      value: projects?.reduce((sum, p) => sum + p._count.assets, 0) ?? 0,
+      label: t("totalAssets"),
+      value: projects?.reduce((sum: number, proj: { _count: { assets: number } }) => sum + proj._count.assets, 0) ?? 0,
       icon: Image,
       href: "/assets",
     },
     {
-      label: "Get Started",
+      label: t("welcomeBack"),
       value: "Guide",
       icon: Play,
       href: "https://github.com/alphatv/alphatv",
@@ -37,7 +41,7 @@ export default function DashboardPage() {
 
   return (
     <div className="p-8">
-      <h1 className="mb-6 text-3xl font-bold">Dashboard</h1>
+      <h1 className="mb-6 text-3xl font-bold">{t("title")}</h1>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((stat) => (
@@ -59,9 +63,9 @@ export default function DashboardPage() {
 
       {projects && projects.length > 0 && (
         <div className="mt-8">
-          <h2 className="mb-4 text-xl font-semibold">Recent Projects</h2>
+          <h2 className="mb-4 text-xl font-semibold">{t("recentProjects")}</h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {projects.slice(0, 6).map((project) => (
+            {projects.slice(0, 6).map((project: { id: string; name: string; description: string | null; _count: { workflows: number; assets: number } }) => (
               <Link key={project.id} href={`/projects/${project.id}`}>
                 <Card className="transition-colors hover:bg-accent/50">
                   <CardHeader>
@@ -69,11 +73,11 @@ export default function DashboardPage() {
                   </CardHeader>
                   <CardContent>
                     <p className="text-sm text-muted-foreground line-clamp-2">
-                      {project.description || "No description"}
+                      {project.description || c("noResults")}
                     </p>
                     <div className="mt-3 flex gap-4 text-xs text-muted-foreground">
-                      <span>{project._count.workflows} workflows</span>
-                      <span>{project._count.assets} assets</span>
+                      <span>{project._count.workflows} {p("workflows")}</span>
+                      <span>{project._count.assets} {p("assets")}</span>
                     </div>
                   </CardContent>
                 </Card>

@@ -74,6 +74,27 @@ export const NODE_DEFINITIONS: Record<NodeType, NodeDefinition> = {
     },
   },
 
+  [NodeType.AudioShot]: {
+    type: NodeType.AudioShot,
+    label: "Audio Shot",
+    description: "Generate speech audio from text using text-to-speech AI",
+    category: "generation",
+    color: "#f59e0b",
+    requiredCapability: Capability.TextToSpeech,
+    inputs: [
+      {
+        handle: "text",
+        label: "Text Input",
+        acceptedTypes: [NodeType.Storyboard, NodeType.Script],
+      },
+    ],
+    outputs: [{ handle: "audio", label: "Generated Audio" }],
+    defaultConfig: {
+      voice: "en_US-lessac-medium",
+      speed: 1.0,
+    },
+  },
+
   [NodeType.VideoShot]: {
     type: NodeType.VideoShot,
     label: "Video Shot",

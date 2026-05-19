@@ -3,9 +3,11 @@ import {
   ExecuteWorkflowSchema,
   validateWorkflow,
   getTopologicalOrder,
+  QUEUE_NAMES,
 } from "@alphatv/core";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
+import { getPgboss } from "@/lib/pgboss";
 
 export const executionRouter = router({
   execute: protectedProcedure
@@ -71,6 +73,13 @@ export const executionRouter = router({
           status: "queued",
           nodeResults: nodeResults as any,
         },
+      });
+
+      // Dispatch to worker via pg-boss
+      const boss = await getPgboss();
+      await boss.publish(QUEUE_NAMES.EXECUTE_WORKFLOW, {
+        executionId: execution.id,
+        workflowId: input.workflowId,
       });
 
       return { executionId: execution.id, nodeOrder: orderedNodes.map((n) => n.id) };

@@ -65,6 +65,14 @@ export interface LLMStructuredInput {
   options?: Record<string, unknown>;
 }
 
+export interface TextToSpeechInput {
+  text: string;
+  voice?: string;
+  speed?: number;
+  model?: string;
+  options?: Record<string, unknown>;
+}
+
 // ---- Output types ----
 
 export interface GenerationResult {
@@ -109,13 +117,32 @@ export interface LLMCapability {
   completeStructured<T>(input: LLMStructuredInput): Promise<T>;
 }
 
+export interface TextToSpeechCapability {
+  readonly capability: Capability.TextToSpeech;
+  generateSpeech(input: TextToSpeechInput): Promise<GenerationResult>;
+}
+
 export type ProviderCapability =
   | TextToImageCapability
   | TextToVideoCapability
   | ImageToVideoCapability
   | ImageToImageCapability
   | VideoToVideoCapability
-  | LLMCapability;
+  | LLMCapability
+  | TextToSpeechCapability;
+
+// ---- Config field description for visual form rendering ----
+
+export interface ConfigField {
+  key: string;
+  label: string;
+  type: "string" | "number" | "password" | "select" | "boolean";
+  placeholder?: string;
+  defaultValue?: unknown;
+  required?: boolean;
+  help?: string;
+  options?: { label: string; value: string }[];
+}
 
 // ---- Provider definition ----
 
@@ -123,9 +150,10 @@ export interface AIProvider {
   id: string;
   name: string;
   description: string;
-  category: "image" | "video" | "llm" | "multimodal";
+  category: "image" | "video" | "llm" | "multimodal" | "audio" | "local";
   capabilities: Capability[];
   configSchema: z.ZodSchema;
+  configFields: ConfigField[];
 }
 
 export interface ProviderAdapter {

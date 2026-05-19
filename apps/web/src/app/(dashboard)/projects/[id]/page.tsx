@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { useParams, useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import {
   Button,
   Card,
@@ -24,6 +25,8 @@ import Link from "next/link";
 import { toast } from "sonner";
 
 export default function ProjectDetailPage() {
+  const t = useTranslations("projectDetail");
+  const c = useTranslations("common");
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const utils = trpc.useUtils();
@@ -63,10 +66,10 @@ export default function ProjectDetailPage() {
   if (!project) {
     return (
       <div className="flex flex-col items-center justify-center py-20">
-        <p className="text-lg text-muted-foreground">Project not found</p>
+        <p className="text-lg text-muted-foreground">{c("noResults")}</p>
         <Link href="/projects">
           <Button variant="link" className="mt-2">
-            Back to projects
+            {c("back")}
           </Button>
         </Link>
       </div>
@@ -83,18 +86,18 @@ export default function ProjectDetailPage() {
         </Link>
         <div className="flex-1">
           <h1 className="text-3xl font-bold">{project.name}</h1>
-          <p className="text-muted-foreground">{project.description || "No description"}</p>
+          <p className="text-muted-foreground">{project.description || c("noResults")}</p>
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
             <Button>
               <Plus className="mr-2 h-4 w-4" />
-              New Workflow
+              {t("newWorkflow")}
             </Button>
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Create Workflow</DialogTitle>
+              <DialogTitle>{t("createWorkflow")}</DialogTitle>
             </DialogHeader>
             <form
               onSubmit={(e) => {
@@ -109,17 +112,17 @@ export default function ProjectDetailPage() {
               className="space-y-4"
             >
               <div className="space-y-2">
-                <Label htmlFor="wf-name">Workflow Name</Label>
+                <Label htmlFor="wf-name">{t("workflowName")}</Label>
                 <Input
                   id="wf-name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="My Video Workflow"
+                  placeholder={t("workflowNamePlaceholder")}
                   required
                 />
               </div>
               <Button type="submit" className="w-full" disabled={createWorkflow.isPending}>
-                {createWorkflow.isPending ? "Creating..." : "Create"}
+                {createWorkflow.isPending ? c("loading") : c("create")}
               </Button>
             </form>
           </DialogContent>
@@ -128,7 +131,7 @@ export default function ProjectDetailPage() {
 
       {project.workflows.length > 0 ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {project.workflows.map((wf) => (
+          {project.workflows.map((wf: { id: string; name: string; updatedAt: string }) => (
             <Card key={wf.id} className="group relative">
               <Link href={`/editor/${wf.id}`}>
                 <CardHeader>
@@ -138,10 +141,10 @@ export default function ProjectDetailPage() {
                   <div className="flex items-center gap-2">
                     <Badge variant="secondary">
                       <Play className="mr-1 h-3 w-3" />
-                      Open Editor
+                      {c("edit")}
                     </Badge>
                     <span className="text-xs text-muted-foreground">
-                      Updated {new Date(wf.updatedAt).toLocaleDateString()}
+                      {new Date(wf.updatedAt).toLocaleDateString()}
                     </span>
                   </div>
                 </CardContent>
@@ -152,7 +155,7 @@ export default function ProjectDetailPage() {
                 className="absolute right-2 top-2 opacity-0 group-hover:opacity-100"
                 onClick={(e) => {
                   e.preventDefault();
-                  if (confirm("Delete this workflow?")) {
+                  if (confirm(t("deleteWorkflowConfirm"))) {
                     deleteWorkflow.mutate({ id: wf.id });
                   }
                 }}
@@ -164,18 +167,16 @@ export default function ProjectDetailPage() {
         </div>
       ) : (
         <div className="flex flex-col items-center justify-center py-20 text-center">
-          <p className="text-lg text-muted-foreground">No workflows yet</p>
-          <p className="text-sm text-muted-foreground">
-            Create a workflow to start building your video pipeline
-          </p>
+          <p className="text-lg text-muted-foreground">{t("noWorkflows")}</p>
+          <p className="text-sm text-muted-foreground">{t("noWorkflowsDesc")}</p>
         </div>
       )}
 
       {project.assets.length > 0 && (
         <div className="mt-8">
-          <h2 className="mb-4 text-xl font-semibold">Recent Assets</h2>
+          <h2 className="mb-4 text-xl font-semibold">{t("assets")}</h2>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-            {project.assets.map((asset) => (
+            {project.assets.map((asset: { id: string; type: string; fileName: string }) => (
               <div
                 key={asset.id}
                 className="relative aspect-video overflow-hidden rounded-md bg-muted"

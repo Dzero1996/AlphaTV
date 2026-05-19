@@ -4,6 +4,7 @@ export enum NodeType {
   Script = "script",
   Storyboard = "storyboard",
   ImageShot = "image-shot",
+  AudioShot = "audio-shot",
   VideoShot = "video-shot",
   Compose = "compose",
 }
@@ -14,6 +15,7 @@ export enum Capability {
   ImageToVideo = "image-to-video",
   ImageToImage = "image-to-image",
   LLM = "llm",
+  TextToSpeech = "text-to-speech",
   VideoToVideo = "video-to-video",
 }
 

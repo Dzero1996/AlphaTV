@@ -19,6 +19,10 @@ export const anthropicProvider: AIProvider = {
     apiKey: z.string().min(1),
     baseUrl: z.string().url().optional(),
   }),
+  configFields: [
+    { key: "apiKey", label: "API Key", type: "password", placeholder: "sk-ant-...", required: true },
+    { key: "baseUrl", label: "Base URL", type: "string", placeholder: "https://api.anthropic.com/v1", help: "Optional custom endpoint" },
+  ],
 };
 
 type AnthropicConfig = z.infer<typeof anthropicProvider.configSchema>;

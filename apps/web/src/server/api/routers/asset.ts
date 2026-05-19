@@ -2,6 +2,24 @@ import { router, protectedProcedure } from "@/lib/trpc/server";
 import { z } from "zod";
 
 export const assetRouter = router({
+  listAll: protectedProcedure
+    .input(
+      z.object({
+        type: z.enum(["image", "video", "audio", "export"]).optional(),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      return ctx.db.asset.findMany({
+        where: {
+          project: { userId: ctx.user.id },
+          ...(input.type ? { type: input.type } : {}),
+        },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+        include: { project: { select: { id: true, name: true } } },
+      });
+    }),
+
   listByProject: protectedProcedure
     .input(
       z.object({

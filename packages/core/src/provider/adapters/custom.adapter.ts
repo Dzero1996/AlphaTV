@@ -42,6 +42,12 @@ export const customProvider: AIProvider = {
     }),
     pollEndpoint: z.string().optional(),
   }),
+  configFields: [
+    { key: "endpoint", label: "Endpoint URL", type: "string", placeholder: "https://api.example.com/v1/generate", required: true },
+    { key: "method", label: "HTTP Method", type: "select", options: [{ label: "POST", value: "POST" }, { label: "GET", value: "GET" }], defaultValue: "POST" },
+    { key: "requestTemplate", label: "Request Template", type: "string", placeholder: '{"prompt":"{{prompt}}"}', help: "Use {{key.path}} syntax for variable substitution" },
+    { key: "pollEndpoint", label: "Poll Endpoint", type: "string", placeholder: "https://api.example.com/v1/status/{{taskId}}", help: "Optional: poll URL for async jobs" },
+  ],
 };
 
 type CustomConfig = z.infer<typeof customProvider.configSchema>;

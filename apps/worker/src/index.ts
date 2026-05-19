@@ -1,6 +1,7 @@
 import PgBoss from "pg-boss";
 import { processNodeJob, type NodeJobData } from "./jobs/process-node";
 import { composeJob, type ComposeJobData } from "./jobs/compose-job";
+import { executeWorkflowJob, type ExecuteWorkflowJobData } from "./jobs/execute-workflow";
 
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgresql://alphatv:alphatv@localhost:5432/alphatv";
 
@@ -15,6 +16,7 @@ async function main() {
   console.log("Worker started, pg-boss connected");
 
   // Register job handlers — pg-boss passes Job<T>[] to handlers
+  await boss.work("execute-workflow", (jobs) => executeWorkflowJob(jobs[0]?.data as ExecuteWorkflowJobData | undefined));
   await boss.work("process-node", (jobs) => processNodeJob(jobs[0]?.data as NodeJobData | undefined));
   await boss.work("compose-video", (jobs) => composeJob(jobs[0]?.data as ComposeJobData | undefined));
 

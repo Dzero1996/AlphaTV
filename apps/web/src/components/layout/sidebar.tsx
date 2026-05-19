@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import {
   LayoutDashboard,
@@ -15,16 +16,24 @@ import {
 import { Button } from "@/components/ui";
 import { useUIStore } from "@/stores";
 
-const NAV_ITEMS = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/projects", label: "Projects", icon: FolderOpen },
-  { href: "/assets", label: "Assets", icon: Image },
-  { href: "/settings", label: "Settings", icon: Settings },
-];
+const ICONS = {
+  dashboard: LayoutDashboard,
+  projects: FolderOpen,
+  assets: Image,
+  settings: Settings,
+} as const;
 
 export function Sidebar() {
+  const t = useTranslations("sidebar");
   const pathname = usePathname();
   const { sidebarOpen, toggleSidebar } = useUIStore();
+
+  const navItems = [
+    { href: "/dashboard", label: t("dashboard"), icon: ICONS.dashboard },
+    { href: "/projects", label: t("projects"), icon: ICONS.projects },
+    { href: "/assets", label: t("assets"), icon: ICONS.assets },
+    { href: "/settings", label: t("settings"), icon: ICONS.settings },
+  ];
 
   return (
     <aside
@@ -59,7 +68,7 @@ export function Sidebar() {
       </div>
 
       <nav className="flex-1 space-y-1 p-2">
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const isActive = pathname.startsWith(item.href);
           return (
             <Link

@@ -18,17 +18,15 @@ import { z } from "zod";
 export const replicateProvider: AIProvider = {
   id: "replicate",
   name: "Replicate",
-  description: "Hosts many open models: SDXL, Stable Video Diffusion, CogVideo, etc.",
+  description: "SDXL, Stable Video Diffusion, and other hosted models",
   category: "multimodal",
-  capabilities: [
-    Capability.TextToImage,
-    Capability.TextToVideo,
-    Capability.ImageToVideo,
-    Capability.ImageToImage,
-  ],
+  capabilities: [Capability.TextToImage, Capability.TextToVideo, Capability.ImageToVideo, Capability.ImageToImage],
   configSchema: z.object({
     apiToken: z.string().min(1),
   }),
+  configFields: [
+    { key: "apiToken", label: "API Token", type: "password", placeholder: "r8_...", required: true },
+  ],
 };
 
 type ReplicateConfig = z.infer<typeof replicateProvider.configSchema>;

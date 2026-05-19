@@ -2,13 +2,21 @@
   "name": "@alphatv/eslint-config",
   "version": "0.0.0",
   "private": true,
-  "files": ["base.js", "next.js"],
+  "type": "module",
+  "exports": {
+    "./base": "./base.js",
+    "./next": "./next.js"
+  },
   "devDependencies": {
-    "@next/eslint-plugin-next": "^15.0.0",
-    "@typescript-eslint/eslint-plugin": "^8.0.0",
-    "@typescript-eslint/parser": "^8.0.0",
+    "@eslint/js": "^9.39.4",
+    "@next/eslint-plugin-next": "^15.5.18",
+    "@typescript-eslint/eslint-plugin": "^8.59.4",
+    "@typescript-eslint/parser": "^8.59.4",
+    "eslint": "^9.39.4",
+    "eslint-config-next": "^16.2.6",
     "eslint-config-turbo": "^2.0.0",
     "eslint-plugin-react": "^7.37.0",
-    "eslint-plugin-react-hooks": "^5.0.0"
+    "eslint-plugin-react-hooks": "^5.0.0",
+    "typescript-eslint": "^8.59.4"
   }
 }

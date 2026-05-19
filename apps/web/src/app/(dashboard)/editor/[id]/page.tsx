@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import {
   ReactFlow,
   Controls,
@@ -37,17 +38,16 @@ import { toast } from "sonner";
 import type { NodeType } from "@alphatv/core";
 
 export default function EditorPage() {
+  const t = useTranslations("editor");
   const { id } = useParams<{ id: string }>();
-  const utils = trpc.useUtils();
-
   const { data: workflow, isLoading } = trpc.workflow.getById.useQuery({ id });
   const saveWorkflow = trpc.workflow.update.useMutation();
   const executeWorkflow = trpc.execution.execute.useMutation({
     onSuccess: (data) => {
-      toast.success(`Execution started: ${data.executionId}`);
+      toast.success(`${t("executeSuccess")}: ${data.executionId}`);
     },
     onError: (err) => {
-      toast.error(`Execution failed: ${err.message}`);
+      toast.error(`${t("executeError")}: ${err.message}`);
     },
   });
 
@@ -66,12 +66,9 @@ export default function EditorPage() {
   }, [userConfigs, setUserConfigs]);
 
   const {
-    nodes: storeNodes,
-    edges: storeEdges,
     setNodes: setStoreNodes,
     setEdges: setStoreEdges,
     selectNode,
-    viewport,
     setViewport,
   } = useEditorStore();
 
@@ -158,7 +155,7 @@ export default function EditorPage() {
       id,
       data: { graphData: graph as any },
     });
-    toast.success("Workflow saved");
+    toast.success(t("saveSuccess"));
   };
 
   const handleRun = async () => {
@@ -192,7 +189,7 @@ export default function EditorPage() {
             <ArrowLeft className="h-4 w-4" />
           </Button>
         </Link>
-        <span className="text-sm font-medium">{workflow?.name ?? "Editor"}</span>
+        <span className="text-sm font-medium">{workflow?.name ?? t("title")}</span>
         <div className="flex-1" />
         <Button variant="outline" size="sm" onClick={toggleSidebar}>
           {sidebarOpen ? (
@@ -200,15 +197,15 @@ export default function EditorPage() {
           ) : (
             <PanelLeftOpen className="mr-1 h-4 w-4" />
           )}
-          Nodes
+          {t("nodePalette")}
         </Button>
         <Button variant="outline" size="sm" onClick={handleSave}>
           <Save className="mr-1 h-4 w-4" />
-          Save
+          {t("save")}
         </Button>
         <Button size="sm" onClick={handleRun} disabled={isRunning}>
           <Play className="mr-1 h-4 w-4" />
-          {isRunning ? "Running..." : "Run"}
+          {isRunning ? t("status.running") : t("execute")}
         </Button>
       </div>
 

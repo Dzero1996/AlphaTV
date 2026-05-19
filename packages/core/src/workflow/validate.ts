@@ -14,6 +14,7 @@ interface ValidationResult {
 const REQUIRED_INPUTS: Partial<Record<NodeType, string[]>> = {
   [NodeType.Storyboard]: ["script"],
   [NodeType.ImageShot]: ["description"],
+  [NodeType.AudioShot]: ["text"],
   [NodeType.VideoShot]: ["description"],
   [NodeType.Compose]: ["clips"],
 };

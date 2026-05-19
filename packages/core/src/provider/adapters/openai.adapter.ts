@@ -22,6 +22,10 @@ export const openAIProvider: AIProvider = {
     apiKey: z.string().min(1),
     baseUrl: z.string().url().optional(),
   }),
+  configFields: [
+    { key: "apiKey", label: "API Key", type: "password", placeholder: "sk-...", required: true },
+    { key: "baseUrl", label: "Base URL", type: "string", placeholder: "https://api.openai.com/v1", help: "Custom endpoint for proxies or compatible services" },
+  ],
 };
 
 type OpenAIConfig = z.infer<typeof openAIProvider.configSchema>;

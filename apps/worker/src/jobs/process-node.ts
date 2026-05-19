@@ -3,7 +3,6 @@ import {
   providerRegistry,
   Capability,
   NodeType,
-  type WorkflowGraph,
 } from "@alphatv/core";
 import path from "path";
 import fs from "fs/promises";
@@ -100,6 +99,8 @@ function nodeTypeToCapability(nodeType: NodeType): Capability | null {
       return Capability.LLM;
     case NodeType.ImageShot:
       return Capability.TextToImage;
+    case NodeType.AudioShot:
+      return Capability.TextToSpeech;
     case NodeType.VideoShot:
       return Capability.TextToVideo;
     default:
@@ -139,6 +140,13 @@ function buildInput(
         steps: config.steps,
         model: config.model,
       };
+    case NodeType.AudioShot:
+      return {
+        text: baseInput.text ?? inputData?.script ?? inputData?.storyboard ?? "Hello world",
+        voice: config.voice,
+        speed: config.speed,
+        model: config.model,
+      };
     case NodeType.VideoShot:
       return {
         prompt: baseInput.prompt ?? inputData?.description ?? "A cinematic shot",
@@ -167,6 +175,8 @@ async function executeCapability(
       return cap.generateVideo(input);
     case Capability.ImageToVideo:
       return cap.generateVideoFromImage(input);
+    case Capability.TextToSpeech:
+      return cap.generateSpeech(input);
     default:
       throw new Error(`Unsupported capability: ${cap.capability}`);
   }

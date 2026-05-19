@@ -18,14 +18,13 @@ export const falProvider: AIProvider = {
   name: "fal.ai",
   description: "Fast inference for Flux, Stable Diffusion, and video models",
   category: "multimodal",
-  capabilities: [
-    Capability.TextToImage,
-    Capability.TextToVideo,
-    Capability.ImageToVideo,
-  ],
+  capabilities: [Capability.TextToImage, Capability.TextToVideo, Capability.ImageToVideo],
   configSchema: z.object({
     apiKey: z.string().min(1),
   }),
+  configFields: [
+    { key: "apiKey", label: "API Key", type: "password", placeholder: "key-...", required: true },
+  ],
 };
 
 type FalConfig = z.infer<typeof falProvider.configSchema>;

@@ -47,7 +47,6 @@ export const ImageShotNode = memo(function ImageShotNode({
       )}
       {nodeData.outputUrl && (
         <div className="mt-2">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={nodeData.outputUrl}
             alt="Generated"

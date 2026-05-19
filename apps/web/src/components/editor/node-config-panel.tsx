@@ -2,10 +2,13 @@
 
 import { useEditorStore, useProviderStore, useUIStore } from "@/stores";
 import { getNodeDefinition, type Capability } from "@alphatv/core";
+import { useTranslations } from "next-intl";
 import { Button, Input, Label, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import { X } from "lucide-react";
 
 export function NodeConfigPanel() {
+  const t = useTranslations("editor.config");
+  const c = useTranslations("common");
   const { nodePanelOpen, nodePanelNodeId, closeNodePanel } = useUIStore();
   const { nodes, updateNodeData } = useEditorStore();
   const { builtInProviders, userConfigs } = useProviderStore();
@@ -34,7 +37,7 @@ export function NodeConfigPanel() {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
-            <Label>Label</Label>
+            <Label>{t("label")}</Label>
             <Input
               value={node.data.label}
               onChange={(e) =>
@@ -45,7 +48,7 @@ export function NodeConfigPanel() {
 
           {requiredCapability && (
             <div className="space-y-2">
-              <Label>AI Provider</Label>
+              <Label>{t("provider")}</Label>
               {availableConfigs.length > 0 ? (
                 <select
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -59,7 +62,7 @@ export function NodeConfigPanel() {
                     })
                   }
                 >
-                  <option value="">Select provider...</option>
+                  <option value="">{t("providerPlaceholder")}</option>
                   {availableConfigs.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.label}
@@ -68,7 +71,7 @@ export function NodeConfigPanel() {
                 </select>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  No providers available. Add one in{" "}
+                  {t("noProvider")}.{" "}
                   <a href="/settings/providers" className="underline">
                     Settings
                   </a>
@@ -79,10 +82,10 @@ export function NodeConfigPanel() {
           )}
 
           <div className="space-y-2">
-            <Label>Configuration</Label>
+            <Label>{c("settings")}</Label>
             {Object.entries(def.defaultConfig).map(([key, defaultValue]) => (
               <div key={key} className="flex items-center gap-2">
-                <Label className="w-24 text-xs">{key}</Label>
+                <Label className="w-24 text-xs capitalize">{t(key) !== `editor.config.${key}` ? t(key) : key}</Label>
                 <Input
                   className="h-8 text-xs"
                   defaultValue={String(defaultValue)}
@@ -107,7 +110,7 @@ export function NodeConfigPanel() {
               closeNodePanel();
             }}
           >
-            Delete Node
+            {c("delete")}
           </Button>
         </CardContent>
       </Card>
