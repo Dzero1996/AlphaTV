@@ -5,6 +5,7 @@ import { ProviderRegistry } from "../../provider/registry";
 import { Capability, LLMCapability, TextToImageCapability, AIProvider, ProviderAdapter } from "../../provider/types";
 import { ProviderError } from "../../provider/errors";
 import type { PipelineContext, PipelineStore, Script, Storyboard } from "../types";
+import { VideoPipeline, createPipelineStore } from "../pipeline";
 import { z } from "zod";
 
 function createMockStore(): PipelineStore & { data: Map<string, unknown> } {
@@ -125,6 +126,36 @@ describe("StoryboardStep", () => {
     if (result.ok) {
       expect(result.data.frames.length).toBe(1);
       expect(result.data.frames[0]!.imageUrl).toBe("https://example.com/img.png");
+    }
+  });
+});
+
+describe("VideoPipeline", () => {
+  it("空 prompt 时在 ScriptStep 失败", async () => {
+    const pipeline = new VideoPipeline();
+    const ctx = {
+      providers: new ProviderRegistry(),
+      store: createPipelineStore(),
+      onProgress: vi.fn(),
+    };
+    const result = await pipeline.run({ prompt: "" }, ctx);
+    expect(result.ok).toBe(false);
+  });
+
+  it("通过 signal 中止管道", async () => {
+    const controller = new AbortController();
+    const pipeline = new VideoPipeline();
+    const ctx = {
+      providers: new ProviderRegistry(),
+      store: createPipelineStore(),
+      onProgress: vi.fn(),
+      signal: controller.signal,
+    };
+    controller.abort();
+    const result = await pipeline.run({ prompt: "test" }, ctx);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.message).toContain("aborted");
     }
   });
 });
