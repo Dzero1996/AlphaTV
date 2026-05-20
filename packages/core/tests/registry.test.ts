@@ -63,7 +63,7 @@ describe("provider registry", () => {
   it("has providers registered", () => {
     // The adapter index auto-registers all providers on import
     const all = providerRegistry.listAll();
-    expect(all.length).toBe(8);
+    expect(all.length).toBe(14);
     const ids = all.map((p) => p.id);
     expect(ids).toContain("openai");
     expect(ids).toContain("local-tts");

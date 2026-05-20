@@ -3,15 +3,18 @@ import {
   Capability,
   ProviderAdapter,
   ProviderCapability,
+  AdapterFactory,
 } from "./types";
+import { z } from "zod";
 
-type AdapterFactory = (config: unknown) => ProviderAdapter;
-
-class ProviderRegistry {
+export class ProviderRegistry {
   private providers = new Map<string, AIProvider>();
   private factories = new Map<string, AdapterFactory>();
 
-  register(provider: AIProvider, factory: AdapterFactory): void {
+  register<S extends z.ZodSchema>(
+    provider: AIProvider<S>,
+    factory: AdapterFactory<S>
+  ): void {
     if (this.providers.has(provider.id)) {
       throw new Error(`Provider "${provider.id}" is already registered`);
     }
