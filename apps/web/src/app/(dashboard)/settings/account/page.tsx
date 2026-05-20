@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { useTranslations } from "next-intl";
 import {
@@ -23,6 +23,7 @@ import { toast } from "sonner";
 export default function AccountPage() {
   const t = useTranslations("settings.account");
   const c = useTranslations("common");
+  const [mounted, setMounted] = useState(false);
   const { data: profile, isLoading } = trpc.user.getProfile.useQuery();
   const utils = trpc.useUtils();
 
@@ -40,11 +41,17 @@ export default function AccountPage() {
     },
   });
 
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   if (isLoading) {
     return (
       <div className="p-8">
-        <h1 className="mb-6 text-3xl font-bold">{t("title")}</h1>
-        <Card>
+        <h1 className="mb-6 font-heading text-3xl font-bold tracking-tight">
+          {t("title")}
+        </h1>
+        <Card className="border-border/40">
           <CardContent className="space-y-4 p-6">
             <Skeleton className="h-16 w-16 rounded-full" />
             <Skeleton className="h-6 w-48" />
@@ -76,22 +83,39 @@ export default function AccountPage() {
 
   return (
     <div className="p-8">
-      <h1 className="mb-6 text-3xl font-bold">{t("title")}</h1>
+      <div
+        className={`mb-8 transition-all duration-500 ${
+          mounted ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"
+        }`}
+      >
+        <h1 className="font-heading text-3xl font-bold tracking-tight">
+          {t("title")}
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {t("profileDesc")}
+        </p>
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
+        <Card className="border-border/40">
           <CardHeader>
-            <CardTitle>{t("profile")}</CardTitle>
+            <CardTitle className="font-heading text-lg font-semibold">
+              {t("profile")}
+            </CardTitle>
             <CardDescription>{t("profileDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="flex items-center gap-4">
-              <Avatar className="h-16 w-16">
+              <Avatar className="h-16 w-16 ring-2 ring-border/40">
                 <AvatarImage src={profile.image ?? undefined} />
-                <AvatarFallback className="text-lg">{initials}</AvatarFallback>
+                <AvatarFallback className="bg-primary/10 text-primary font-medium text-lg">
+                  {initials}
+                </AvatarFallback>
               </Avatar>
               <div>
-                <p className="text-lg font-semibold">{profile.name ?? c("unnamed")}</p>
+                <p className="font-heading text-lg font-semibold">
+                  {profile.name ?? c("unnamed")}
+                </p>
                 <p className="text-sm text-muted-foreground">{profile.email}</p>
               </div>
             </div>
@@ -132,27 +156,29 @@ export default function AccountPage() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="border-border/40">
           <CardHeader>
-            <CardTitle>{t("accountDetails")}</CardTitle>
+            <CardTitle className="font-heading text-lg font-semibold">
+              {t("accountDetails")}
+            </CardTitle>
             <CardDescription>{t("accountDetailsDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 rounded-lg border border-border/40 p-3">
               <Mail className="h-5 w-5 text-muted-foreground" />
               <div>
                 <p className="text-sm font-medium">{t("email")}</p>
                 <p className="text-sm text-muted-foreground">{profile.email}</p>
               </div>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 rounded-lg border border-border/40 p-3">
               <User className="h-5 w-5 text-muted-foreground" />
               <div>
                 <p className="text-sm font-medium">{t("userId")}</p>
                 <p className="font-mono text-xs text-muted-foreground">{profile.id}</p>
               </div>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 rounded-lg border border-border/40 p-3">
               <Calendar className="h-5 w-5 text-muted-foreground" />
               <div>
                 <p className="text-sm font-medium">{t("memberSince")}</p>

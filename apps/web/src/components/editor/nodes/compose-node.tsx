@@ -2,9 +2,12 @@
 
 import { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { getNodeDefinition, NodeType } from "@alphatv/core";
 import { Clapperboard } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { WorkflowNodeData } from "@alphatv/core";
+
+const DEF = getNodeDefinition(NodeType.Compose);
 
 export const ComposeNode = memo(function ComposeNode({
   data,
@@ -16,35 +19,50 @@ export const ComposeNode = memo(function ComposeNode({
   return (
     <div
       className={cn(
-        "min-w-[220px] rounded-lg border-2 bg-card p-3 shadow-sm transition-colors",
-        selected ? "border-green-500" : "border-green-200 dark:border-green-800"
+        "min-w-[220px] rounded-xl border-2 bg-card/95 backdrop-blur-sm p-3.5 transition-all duration-200",
+        selected ? "shadow-md" : "shadow-sm"
       )}
+      style={{
+        borderColor: selected ? DEF.color : `${DEF.color}40`,
+      }}
     >
-      <Handle type="target" position={Position.Left} className="!bg-green-500" />
-      <div className="flex items-center gap-2">
-        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-green-100 dark:bg-green-900">
-          <Clapperboard className="h-4 w-4 text-green-600 dark:text-green-400" />
+      <Handle
+        type="target"
+        position={Position.Left}
+        className="!h-3 !w-3 !border-2 !border-background"
+        style={{ backgroundColor: DEF.color }}
+      />
+      <div className="flex items-center gap-2.5">
+        <div
+          className="flex h-9 w-9 items-center justify-center rounded-lg"
+          style={{ backgroundColor: `${DEF.color}18`, color: DEF.color }}
+        >
+          <Clapperboard className="h-4 w-4" />
         </div>
         <div>
-          <p className="text-sm font-medium">{nodeData.label}</p>
-          <p className="text-xs text-muted-foreground">Video Compose</p>
+          <p className="text-sm font-medium leading-tight">{nodeData.label}</p>
+          <p className="text-[11px] text-muted-foreground/60">Video Compose</p>
         </div>
       </div>
+
       {nodeData.status && (
-        <div className="mt-2">
-          <div className="flex items-center gap-1">
-            <div
-              className={cn("h-2 w-2 rounded-full", {
-                "bg-yellow-500 animate-pulse": nodeData.status === "running",
-                "bg-green-500": nodeData.status === "completed",
-                "bg-red-500": nodeData.status === "failed",
-              })}
-            />
-            <span className="text-xs text-muted-foreground">{nodeData.status}</span>
-          </div>
+        <div className="mt-2.5 flex items-center gap-2 rounded-md bg-muted/50 px-2 py-1.5">
+          <div
+            className={cn("h-2 w-2 rounded-full", {
+              "bg-yellow-500 animate-pulse": nodeData.status === "running",
+              "bg-green-500": nodeData.status === "completed",
+              "bg-red-500": nodeData.status === "failed",
+            })}
+          />
+          <span className="text-[11px] text-muted-foreground">{nodeData.status}</span>
         </div>
       )}
-      <Handle type="source" position={Position.Right} className="!bg-green-500" />
+      <Handle
+        type="source"
+        position={Position.Right}
+        className="!h-3 !w-3 !border-2 !border-background"
+        style={{ backgroundColor: DEF.color }}
+      />
     </div>
   );
 });

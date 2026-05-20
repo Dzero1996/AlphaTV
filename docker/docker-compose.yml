@@ -24,7 +24,8 @@ services:
     environment:
       DATABASE_URL: postgresql://alphatv:alphatv@postgres:5432/alphatv
       NEXTAUTH_URL: http://localhost:3000
-      NEXTAUTH_SECRET: change-me-in-production
+      AUTH_SECRET: jkedwaWyAHifBuGrVZQ7vxMbX1mKY05D
+      NEXTAUTH_SECRET: jkedwaWyAHifBuGrVZQ7vxMbX1mKY05D
       STORAGE_DIR: /app/storage
     volumes:
       - storage_data:/app/storage

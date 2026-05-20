@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { useTranslations } from "next-intl";
 import {
@@ -24,19 +24,10 @@ import { Plus, Trash2, Check, Key, Code, FormInput } from "lucide-react";
 import { toast } from "sonner";
 import type { Capability, ConfigField } from "@alphatv/core";
 
-const CAPABILITY_LABELS: Record<Capability, string> = {
-  "text-to-image": "Text → Image",
-  "text-to-video": "Text → Video",
-  "image-to-video": "Image → Video",
-  "image-to-image": "Image → Image",
-  "video-to-video": "Video → Video",
-  llm: "LLM / Text",
-  "text-to-speech": "Text → Speech",
-};
-
 export default function ProvidersPage() {
   const t = useTranslations("settings.providers");
   const c = useTranslations("common");
+  const [mounted, setMounted] = useState(false);
   const utils = trpc.useUtils();
   const { data: builtInProviders } = trpc.provider.listBuiltIn.useQuery();
   const { data: userConfigs } = trpc.provider.listUserConfigs.useQuery();
@@ -57,6 +48,10 @@ export default function ProvidersPage() {
       toast.success(t("deleteConfirm").slice(0, -1));
     },
   });
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const [open, setOpen] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState<string | null>(null);
@@ -79,7 +74,6 @@ export default function ProvidersPage() {
         initial[field.key] = field.defaultValue != null ? String(field.defaultValue) : "";
       }
       setFormValues(initial);
-      // Generate initial JSON from defaults
       const jsonObj: Record<string, unknown> = {};
       for (const field of provider.configFields) {
         if (initial[field.key]) jsonObj[field.key] = initial[field.key];
@@ -93,7 +87,6 @@ export default function ProvidersPage() {
   const handleFormChange = (key: string, value: string) => {
     const next = { ...formValues, [key]: value };
     setFormValues(next);
-    // Sync to JSON
     const jsonObj: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(next)) {
       if (v) jsonObj[k] = v;
@@ -106,14 +99,13 @@ export default function ProvidersPage() {
     try {
       const parsed = JSON.parse(value);
       setJsonError(null);
-      // Sync form values from JSON
       const next: Record<string, string> = {};
       for (const [k, v] of Object.entries(parsed)) {
         next[k] = typeof v === "string" ? v : JSON.stringify(v);
       }
       setFormValues(next);
     } catch {
-      setJsonError("Invalid JSON");
+      setJsonError(t("invalidJson"));
     }
   };
 
@@ -122,7 +114,7 @@ export default function ProvidersPage() {
     if (field.type === "select" && field.options) {
       return (
         <select
-          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           value={value}
           onChange={(e) => handleFormChange(field.key, e.target.value)}
         >
@@ -138,7 +130,7 @@ export default function ProvidersPage() {
           type="checkbox"
           checked={value === "true"}
           onChange={(e) => handleFormChange(field.key, e.target.checked ? "true" : "false")}
-          className="h-5 w-5 rounded border-input"
+          className="h-5 w-5 rounded border-input accent-primary"
         />
       );
     }
@@ -169,10 +161,17 @@ export default function ProvidersPage() {
 
   return (
     <div className="p-8">
-      <div className="mb-6 flex items-center justify-between">
+      {/* Header */}
+      <div
+        className={`mb-8 flex items-center justify-between transition-all duration-500 ${
+          mounted ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"
+        }`}
+      >
         <div>
-          <h1 className="text-3xl font-bold">{t("title")}</h1>
-          <p className="text-muted-foreground">{t("desc")}</p>
+          <h1 className="font-heading text-3xl font-bold tracking-tight">
+            {t("title")}
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">{t("desc")}</p>
         </div>
         <Dialog
           open={open}
@@ -204,12 +203,14 @@ export default function ProvidersPage() {
                 {builtInProviders?.map((provider) => (
                   <Card
                     key={provider.id}
-                    className="cursor-pointer transition-colors hover:bg-accent/50"
+                    className="cursor-pointer border-border/40 transition-all duration-200 hover:border-border hover:bg-secondary/20"
                     onClick={() => handleSelectProvider(provider.id)}
                   >
                     <CardHeader className="pb-2">
                       <div className="flex items-center justify-between">
-                        <CardTitle className="text-base">{provider.name}</CardTitle>
+                        <CardTitle className="text-base font-heading font-semibold">
+                          {provider.name}
+                        </CardTitle>
                         <Badge variant="secondary">{provider.category}</Badge>
                       </div>
                       <CardDescription>{provider.description}</CardDescription>
@@ -218,7 +219,7 @@ export default function ProvidersPage() {
                       <div className="flex flex-wrap gap-1">
                         {provider.capabilities.map((cap: Capability) => (
                           <Badge key={cap} variant="outline" className="text-xs">
-                            {CAPABILITY_LABELS[cap] ?? cap}
+                            {t(`capabilities.${cap}`)}
                           </Badge>
                         ))}
                       </div>
@@ -242,29 +243,32 @@ export default function ProvidersPage() {
                   />
                 </div>
 
-                {/* Mode toggle */}
                 <div className="flex items-center gap-2">
-                  <Label>Configuration</Label>
-                  <div className="ml-auto flex rounded-lg border p-0.5">
+                  <Label>{t("configuration")}</Label>
+                  <div className="ml-auto flex rounded-lg border border-border/40 p-0.5">
                     <button
                       type="button"
                       onClick={() => setUseJsonMode(false)}
-                      className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
-                        !useJsonMode ? "bg-primary text-primary-foreground" : "text-muted-foreground"
+                      className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-all duration-200 ${
+                        !useJsonMode
+                          ? "bg-primary text-primary-foreground"
+                          : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       <FormInput className="h-3 w-3" />
-                      Form
+                      {t("form")}
                     </button>
                     <button
                       type="button"
                       onClick={() => setUseJsonMode(true)}
-                      className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
-                        useJsonMode ? "bg-primary text-primary-foreground" : "text-muted-foreground"
+                      className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-all duration-200 ${
+                        useJsonMode
+                          ? "bg-primary text-primary-foreground"
+                          : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       <Code className="h-3 w-3" />
-                      JSON
+                      {t("json")}
                     </button>
                   </div>
                 </div>
@@ -297,7 +301,7 @@ export default function ProvidersPage() {
                     ))}
                     {selectedProviderInfo && selectedProviderInfo.configFields.length === 0 && (
                       <p className="text-sm text-muted-foreground">
-                        This provider uses advanced JSON configuration. Switch to JSON mode to edit.
+                        {t("advancedJsonNote")}
                       </p>
                     )}
                   </div>
@@ -325,58 +329,89 @@ export default function ProvidersPage() {
         </Dialog>
       </div>
 
+      {/* Provider configs */}
       {userConfigs && userConfigs.length > 0 ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {userConfigs.map((config: { id: string; providerId: string; label: string; isDefault: boolean; config: unknown }) => {
-            const providerInfo = builtInProviders?.find(
-              (p) => p.id === config.providerId
-            );
-            return (
-              <Card key={config.id} className="group relative">
-                <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <CardTitle className="text-base">{config.label}</CardTitle>
-                    {config.isDefault && (
-                      <Badge variant="secondary">
-                        <Check className="mr-1 h-3 w-3" />
-                        {t("setDefault")}
-                      </Badge>
-                    )}
-                  </div>
-                  <CardDescription>
-                    {providerInfo?.name ?? config.providerId}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="flex flex-wrap gap-1">
-                    {providerInfo?.capabilities.map((cap: Capability) => (
-                      <Badge key={cap} variant="outline" className="text-xs">
-                        {CAPABILITY_LABELS[cap] ?? cap}
-                      </Badge>
-                    ))}
-                  </div>
-                </CardContent>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="absolute right-2 top-2 opacity-0 group-hover:opacity-100"
-                  onClick={() => {
-                    if (confirm(t("deleteConfirm"))) {
-                      deleteConfig.mutate({ id: config.id });
-                    }
+          {userConfigs.map(
+            (
+              config: {
+                id: string;
+                providerId: string;
+                label: string;
+                isDefault: boolean;
+                config: unknown;
+              },
+              i: number
+            ) => {
+              const providerInfo = builtInProviders?.find(
+                (p) => p.id === config.providerId
+              );
+              return (
+                <Card
+                  key={config.id}
+                  className="group relative border-border/40 transition-all duration-200 hover:border-border"
+                  style={{
+                    animationDelay: `${i * 60}ms`,
+                    animation: mounted ? "slideUp 0.4s ease-out both" : "none",
                   }}
                 >
-                  <Trash2 className="h-4 w-4 text-destructive" />
-                </Button>
-              </Card>
-            );
-          })}
+                  <CardHeader>
+                    <div className="flex items-center justify-between">
+                      <CardTitle className="text-base font-heading font-semibold">
+                        {config.label}
+                      </CardTitle>
+                      {config.isDefault && (
+                        <Badge variant="secondary">
+                          <Check className="mr-1 h-3 w-3" />
+                          {t("setDefault")}
+                        </Badge>
+                      )}
+                    </div>
+                    <CardDescription>
+                      {providerInfo?.name ?? config.providerId}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="flex flex-wrap gap-1">
+                      {providerInfo?.capabilities.map((cap: Capability) => (
+                        <Badge key={cap} variant="outline" className="text-xs">
+                          {t(`capabilities.${cap}`)}
+                        </Badge>
+                      ))}
+                    </div>
+                  </CardContent>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="absolute right-2 top-2 h-8 w-8 opacity-0 transition-all duration-200 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive"
+                    onClick={() => {
+                      if (confirm(t("deleteConfirm"))) {
+                        deleteConfig.mutate({ id: config.id });
+                      }
+                    }}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </Card>
+              );
+            }
+          )}
         </div>
       ) : (
-        <div className="flex flex-col items-center justify-center py-20 text-center">
-          <Key className="mb-4 h-16 w-16 text-muted-foreground" />
-          <p className="text-lg text-muted-foreground">{t("noProviders")}</p>
-          <p className="text-sm text-muted-foreground">{t("noProvidersDesc")}</p>
+        <div
+          className={`flex flex-col items-center justify-center rounded-2xl border border-dashed border-border/60 py-20 text-center transition-all duration-500 ${
+            mounted ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"
+          }`}
+        >
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted">
+            <Key className="h-6 w-6 text-muted-foreground/40" />
+          </div>
+          <p className="mt-4 font-heading text-lg font-semibold">
+            {t("noProviders")}
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {t("noProvidersDesc")}
+          </p>
         </div>
       )}
     </div>

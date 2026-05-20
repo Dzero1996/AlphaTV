@@ -33,3 +33,6 @@ docker/data/
 
 # Logs
 *.log
+
+# Superpowers brainstorming artifacts
+.superpowers/

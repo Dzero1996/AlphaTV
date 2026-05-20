@@ -31,7 +31,11 @@
       "PowerShell(Get-Process -Name \"psql\" -ErrorAction SilentlyContinue)",
       "PowerShell(& \"C:\\\\Program Files\\\\PostgreSQL\\\\17\\\\bin\\\\pg_ctl.exe\" reload -D \"C:\\\\Program Files\\\\PostgreSQL\\\\17\\\\data\")",
       "PowerShell(& \"C:\\\\Program Files\\\\PostgreSQL\\\\17\\\\bin\\\\psql.exe\" -U postgres -p 5433 -c \"ALTER USER postgres PASSWORD 'alphatv';\")",
-      "PowerShell($env:PGPASSWORD = \"\"; & \"C:\\\\Program Files\\\\PostgreSQL\\\\17\\\\bin\\\\psql.exe\" -U postgres -p 5433 -c \"ALTER USER postgres PASSWORD 'alphatv';\")"
+      "PowerShell($env:PGPASSWORD = \"\"; & \"C:\\\\Program Files\\\\PostgreSQL\\\\17\\\\bin\\\\psql.exe\" -U postgres -p 5433 -c \"ALTER USER postgres PASSWORD 'alphatv';\")",
+      "Bash(Get-ChildItem -Path \"G:\\\\AI\\\\AlphaTV\" -Depth 0)",
+      "Bash(Select-Object Name)",
+      "Bash(python *)",
+      "Bash(Select-Object -First 50)"
     ]
   }
 }

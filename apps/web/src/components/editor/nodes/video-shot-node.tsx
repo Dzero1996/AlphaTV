@@ -2,9 +2,12 @@
 
 import { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { getNodeDefinition, NodeType } from "@alphatv/core";
 import { Video } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { WorkflowNodeData } from "@alphatv/core";
+
+const DEF = getNodeDefinition(NodeType.VideoShot);
 
 export const VideoShotNode = memo(function VideoShotNode({
   data,
@@ -16,35 +19,50 @@ export const VideoShotNode = memo(function VideoShotNode({
   return (
     <div
       className={cn(
-        "min-w-[220px] rounded-lg border-2 bg-card p-3 shadow-sm transition-colors",
-        selected ? "border-rose-500" : "border-rose-200 dark:border-rose-800"
+        "min-w-[220px] rounded-xl border-2 bg-card/95 backdrop-blur-sm p-3.5 transition-all duration-200",
+        selected ? "shadow-md" : "shadow-sm"
       )}
+      style={{
+        borderColor: selected ? DEF.color : `${DEF.color}40`,
+      }}
     >
-      <Handle type="target" position={Position.Left} className="!bg-rose-500" />
-      <div className="flex items-center gap-2">
-        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-rose-100 dark:bg-rose-900">
-          <Video className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+      <Handle
+        type="target"
+        position={Position.Left}
+        className="!h-3 !w-3 !border-2 !border-background"
+        style={{ backgroundColor: DEF.color }}
+      />
+      <div className="flex items-center gap-2.5">
+        <div
+          className="flex h-9 w-9 items-center justify-center rounded-lg"
+          style={{ backgroundColor: `${DEF.color}18`, color: DEF.color }}
+        >
+          <Video className="h-4 w-4" />
         </div>
         <div>
-          <p className="text-sm font-medium">{nodeData.label}</p>
-          <p className="text-xs text-muted-foreground">Video Generation</p>
+          <p className="text-sm font-medium leading-tight">{nodeData.label}</p>
+          <p className="text-[11px] text-muted-foreground/60">Video Generation</p>
         </div>
       </div>
+
       {nodeData.status && (
-        <div className="mt-2">
-          <div className="flex items-center gap-1">
-            <div
-              className={cn("h-2 w-2 rounded-full", {
-                "bg-yellow-500 animate-pulse": nodeData.status === "running",
-                "bg-green-500": nodeData.status === "completed",
-                "bg-red-500": nodeData.status === "failed",
-              })}
-            />
-            <span className="text-xs text-muted-foreground">{nodeData.status}</span>
-          </div>
+        <div className="mt-2.5 flex items-center gap-2 rounded-md bg-muted/50 px-2 py-1.5">
+          <div
+            className={cn("h-2 w-2 rounded-full", {
+              "bg-yellow-500 animate-pulse": nodeData.status === "running",
+              "bg-green-500": nodeData.status === "completed",
+              "bg-red-500": nodeData.status === "failed",
+            })}
+          />
+          <span className="text-[11px] text-muted-foreground">{nodeData.status}</span>
         </div>
       )}
-      <Handle type="source" position={Position.Right} className="!bg-rose-500" />
+      <Handle
+        type="source"
+        position={Position.Right}
+        className="!h-3 !w-3 !border-2 !border-background"
+        style={{ backgroundColor: DEF.color }}
+      />
     </div>
   );
 });

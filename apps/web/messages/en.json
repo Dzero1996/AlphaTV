@@ -13,7 +13,8 @@
     "actions": "Actions",
     "close": "Close",
     "viewAll": "View All",
-    "unnamed": "Unnamed"
+    "unnamed": "Unnamed",
+    "settings": "Settings"
   },
   "auth": {
     "loginTitle": "Sign in to AlphaTV",
@@ -72,7 +73,8 @@
     "workflowNamePlaceholder": "My Workflow",
     "deleteWorkflowConfirm": "Delete this workflow?",
     "deleteProject": "Delete Project",
-    "deleteProjectConfirm": "Delete this project and all its data?"
+    "deleteProjectConfirm": "Delete this project and all its data?",
+    "workflowDeleted": "Workflow deleted"
   },
   "editor": {
     "title": "Editor",
@@ -121,6 +123,18 @@
       "speed": "Speed",
       "noProvider": "No provider configured"
     },
+    "categories": {
+      "input": "Input",
+      "generation": "Generation",
+      "assembly": "Assembly"
+    },
+    "controls": {
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fitView": "Fit view",
+      "interactive": "Interactive",
+      "nonInteractive": "Non-interactive"
+    },
     "status": {
       "pending": "Pending",
       "running": "Running",
@@ -158,7 +172,21 @@
       "apiKey": "API Key",
       "apiKeyPlaceholder": "sk-...",
       "setDefault": "Set as default",
-      "deleteConfirm": "Remove this provider configuration?"
+      "deleteConfirm": "Remove this provider configuration?",
+      "configuration": "Configuration",
+      "form": "Form",
+      "json": "JSON",
+      "invalidJson": "Invalid JSON",
+      "advancedJsonNote": "This provider uses advanced JSON configuration. Switch to JSON mode to edit.",
+      "capabilities": {
+        "text-to-image": "Text → Image",
+        "text-to-video": "Text → Video",
+        "image-to-video": "Image → Video",
+        "image-to-image": "Image → Image",
+        "video-to-video": "Video → Video",
+        "llm": "LLM / Text",
+        "text-to-speech": "Text → Speech"
+      }
     },
     "account": {
       "title": "Account",

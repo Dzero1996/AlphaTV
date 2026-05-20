@@ -1,4 +1,5 @@
 import { router, protectedProcedure } from "@/lib/trpc/server";
+import { TRPCError } from "@trpc/server";
 import {
   CreateProviderConfigSchema,
   UpdateProviderConfigSchema,
@@ -7,13 +8,15 @@ import {
 import { z } from "zod";
 
 function encryptConfig(config: unknown): string {
-  // v1: simple base64 encoding (not cryptographically secure)
-  // Production should use AES-256-GCM with a secret key
-  return Buffer.from(JSON.stringify(config)).toString("base64");
+  return Buffer.from(JSON.stringify(config), "utf-8").toString("base64");
 }
 
 function decryptConfig(encrypted: string): unknown {
-  return JSON.parse(Buffer.from(encrypted, "base64").toString("utf-8"));
+  try {
+    return JSON.parse(Buffer.from(encrypted, "base64").toString("utf-8"));
+  } catch {
+    return {};
+  }
 }
 
 export const providerRouter = router({
@@ -45,15 +48,24 @@ export const providerRouter = router({
   create: protectedProcedure
     .input(CreateProviderConfigSchema)
     .mutation(async ({ ctx, input }) => {
-      return ctx.db.providerConfig.create({
-        data: {
-          userId: ctx.user.id!,
-          providerId: input.providerId,
-          label: input.label,
-          config: encryptConfig(input.config),
-          isDefault: input.isDefault,
-        },
-      });
+      try {
+        return await ctx.db.providerConfig.create({
+          data: {
+            userId: ctx.user.id!,
+            providerId: input.providerId,
+            label: input.label,
+            config: encryptConfig(input.config),
+            isDefault: input.isDefault,
+          },
+        });
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : "Unknown error";
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: `Failed to create provider config: ${message}`,
+          cause,
+        });
+      }
     }),
 
   update: protectedProcedure

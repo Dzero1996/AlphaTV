@@ -3,7 +3,7 @@
 import { useEditorStore, useProviderStore, useUIStore } from "@/stores";
 import { getNodeDefinition, type Capability } from "@alphatv/core";
 import { useTranslations } from "next-intl";
-import { Button, Input, Label, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
+import { Button, Input, Label } from "@/components/ui";
 import { X } from "lucide-react";
 
 export function NodeConfigPanel() {
@@ -27,93 +27,118 @@ export function NodeConfigPanel() {
   });
 
   return (
-    <div className="h-full border-l bg-card">
-      <Card className="border-0 shadow-none">
-        <CardHeader className="flex flex-row items-center justify-between pb-2">
-          <CardTitle className="text-base">{node.data.label}</CardTitle>
-          <Button variant="ghost" size="icon" onClick={closeNodePanel}>
-            <X className="h-4 w-4" />
-          </Button>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-2">
-            <Label>{t("label")}</Label>
-            <Input
-              value={node.data.label}
-              onChange={(e) =>
-                updateNodeData(node.id, { label: e.target.value })
-              }
-            />
-          </div>
+    <div className="flex h-full flex-col overflow-y-auto p-4">
+      {/* Header */}
+      <div className="mb-4 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <div
+            className="h-3 w-3 rounded-full"
+            style={{ backgroundColor: def.color }}
+          />
+          <h3 className="font-heading text-sm font-semibold tracking-tight">
+            {node.data.label}
+          </h3>
+        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7 text-muted-foreground hover:text-foreground"
+          onClick={closeNodePanel}
+        >
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
 
-          {requiredCapability && (
-            <div className="space-y-2">
-              <Label>{t("provider")}</Label>
-              {availableConfigs.length > 0 ? (
-                <select
-                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  value={node.data.providerConfigId ?? ""}
-                  onChange={(e) =>
-                    updateNodeData(node.id, {
-                      providerConfigId: e.target.value || undefined,
-                      providerId: e.target.value
-                        ? userConfigs.find((c) => c.id === e.target.value)?.providerId
-                        : undefined,
-                    })
-                  }
+      {/* Form */}
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <Label className="text-xs font-medium text-muted-foreground">
+            {t("label")}
+          </Label>
+          <Input
+            value={node.data.label}
+            onChange={(e) =>
+              updateNodeData(node.id, { label: e.target.value })
+            }
+          />
+        </div>
+
+        {requiredCapability && (
+          <div className="space-y-2">
+            <Label className="text-xs font-medium text-muted-foreground">
+              {t("provider")}
+            </Label>
+            {availableConfigs.length > 0 ? (
+              <select
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                value={node.data.providerConfigId ?? ""}
+                onChange={(e) =>
+                  updateNodeData(node.id, {
+                    providerConfigId: e.target.value || undefined,
+                    providerId: e.target.value
+                      ? userConfigs.find((c) => c.id === e.target.value)?.providerId
+                      : undefined,
+                  })
+                }
+              >
+                <option value="">{t("providerPlaceholder")}</option>
+                {availableConfigs.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+                {t("noProvider")}.{" "}
+                <a
+                  href="/settings/providers"
+                  className="font-medium text-primary underline underline-offset-2"
                 >
-                  <option value="">{t("providerPlaceholder")}</option>
-                  {availableConfigs.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  {t("noProvider")}.{" "}
-                  <a href="/settings/providers" className="underline">
-                    Settings
-                  </a>
-                  .
-                </p>
-              )}
-            </div>
-          )}
-
-          <div className="space-y-2">
-            <Label>{c("settings")}</Label>
-            {Object.entries(def.defaultConfig).map(([key, defaultValue]) => (
-              <div key={key} className="flex items-center gap-2">
-                <Label className="w-24 text-xs capitalize">{t(key) !== `editor.config.${key}` ? t(key) : key}</Label>
-                <Input
-                  className="h-8 text-xs"
-                  defaultValue={String(defaultValue)}
-                  onChange={(e) => {
-                    const config = {
-                      ...(node.data.config as Record<string, unknown>),
-                      [key]: e.target.value,
-                    };
-                    updateNodeData(node.id, { config });
-                  }}
-                />
-              </div>
-            ))}
+                  {c("settings")}
+                </a>
+                .
+              </p>
+            )}
           </div>
+        )}
 
-          <Button
-            variant="destructive"
-            size="sm"
-            className="w-full"
-            onClick={() => {
-              useEditorStore.getState().removeNode(node.id);
-              closeNodePanel();
-            }}
-          >
-            {c("delete")}
-          </Button>
-        </CardContent>
-      </Card>
+        <div className="space-y-2">
+          <Label className="text-xs font-medium text-muted-foreground">
+            {c("settings")}
+          </Label>
+          {Object.entries(def.defaultConfig).map(([key, defaultValue]) => (
+            <div key={key} className="flex items-center gap-2">
+              <Label className="w-24 text-[11px] font-medium text-muted-foreground capitalize">
+                {t(key) !== `editor.config.${key}` ? t(key) : key}
+              </Label>
+              <Input
+                className="h-8 text-xs"
+                defaultValue={String(defaultValue)}
+                onChange={(e) => {
+                  const config = {
+                    ...(node.data.config as Record<string, unknown>),
+                    [key]: e.target.value,
+                  };
+                  updateNodeData(node.id, { config });
+                }}
+              />
+            </div>
+          ))}
+        </div>
+
+        <Button
+          variant="destructive"
+          size="sm"
+          className="w-full"
+          onClick={() => {
+            useEditorStore.getState().removeNode(node.id);
+            closeNodePanel();
+          }}
+        >
+          {c("delete")}
+        </Button>
+      </div>
     </div>
   );
 }
