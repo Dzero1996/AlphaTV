@@ -7,13 +7,13 @@ import { createComfyUIAdapter, comfyUIProvider } from "./comfyui.adapter";
 
 // Register 5 core adapters
 // LLM
-providerRegistry.register(openAIProvider, (cfg) => createOpenAIAdapter(cfg as any));
-providerRegistry.register(deepseekProvider, (cfg) => createDeepSeekAdapter(cfg as any));
+providerRegistry.register(openAIProvider, createOpenAIAdapter);
+providerRegistry.register(deepseekProvider, createDeepSeekAdapter);
 // Text-to-Image + Image-to-Video
-providerRegistry.register(replicateProvider, (cfg) => createReplicateAdapter(cfg as any));
-providerRegistry.register(falProvider, (cfg) => createFalAdapter(cfg as any));
+providerRegistry.register(replicateProvider, createReplicateAdapter);
+providerRegistry.register(falProvider, createFalAdapter);
 // Self-hosted
-providerRegistry.register(comfyUIProvider, (cfg) => createComfyUIAdapter(cfg as any));
+providerRegistry.register(comfyUIProvider, createComfyUIAdapter);
 
 export {
   openAIProvider,
