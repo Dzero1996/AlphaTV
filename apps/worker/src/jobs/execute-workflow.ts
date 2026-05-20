@@ -26,7 +26,7 @@ export async function executeWorkflowJob(
     });
     if (!workflow) throw new Error(`Workflow ${workflowId} not found`);
 
-    const graph = workflow.graphData as WorkflowGraph;
+    const graph = workflow.graphData as unknown as WorkflowGraph;
     const orderedNodes = getTopologicalOrder(graph);
 
     // Build adjacency: for each node, which nodes feed into it
