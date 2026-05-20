@@ -12,6 +12,7 @@ import {
   ImageToVideoInput,
 } from "../types";
 import { z } from "zod";
+import { ProviderHttpClient } from "../http";
 
 export const falProvider: AIProvider = {
   id: "fal",
@@ -30,70 +31,44 @@ export const falProvider: AIProvider = {
 type FalConfig = z.infer<typeof falProvider.configSchema>;
 
 async function submitFalJob(
-  apiKey: string,
+  client: ProviderHttpClient,
   endpoint: string,
   input: Record<string, unknown>
 ): Promise<GenerationResult> {
-  const response = await fetch(`https://queue.fal.run/${endpoint}`, {
-    method: "POST",
-    headers: {
-      Authorization: `Key ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(input),
-  });
-
-  if (!response.ok) {
-    return {
-      id: crypto.randomUUID(),
-      status: "failed",
-      error: `fal.ai error: ${await response.text()}`,
-    };
-  }
-
-  const data = (await response.json()) as {
+  const data = await client.post<{
     request_id: string;
     status: string;
     images?: Array<{ url: string }>;
     video?: { url: string };
-  };
+  }>(`/${endpoint}`, input);
 
   if (data.images) {
-    return {
-      id: data.request_id,
-      status: "completed",
-      outputUrls: data.images.map((i) => i.url),
-    };
+    return { id: data.request_id, status: "completed", outputUrls: data.images.map((i) => i.url) };
   }
 
   if (data.video) {
-    return {
-      id: data.request_id,
-      status: "completed",
-      outputUrls: [data.video.url],
-    };
+    return { id: data.request_id, status: "completed", outputUrls: [data.video.url] };
   }
 
-  return {
-    id: data.request_id,
-    status: "completed",
-  };
+  return { id: data.request_id, status: "completed" };
 }
 
 export function createFalAdapter(config: FalConfig): ProviderAdapter {
+  const client = new ProviderHttpClient({
+    baseUrl: "https://queue.fal.run",
+    headers: { Authorization: `Key ${config.apiKey}` },
+  });
+
   const textToImage: TextToImageCapability = {
     capability: Capability.TextToImage,
     async generateImage(input: TextToImageInput): Promise<GenerationResult> {
       return submitFalJob(
-        config.apiKey,
+        client,
         input.model ?? "fal-ai/flux/dev",
         {
           prompt: input.prompt,
           negative_prompt: input.negativePrompt,
-          image_size: {
-            width: input.width ?? 1024,
-            height: input.height ?? 1024,
-          },
+          image_size: { width: input.width ?? 1024, height: input.height ?? 1024 },
           num_inference_steps: input.steps ?? 28,
           seed: input.seed,
         }
@@ -105,15 +80,12 @@ export function createFalAdapter(config: FalConfig): ProviderAdapter {
     capability: Capability.TextToVideo,
     async generateVideo(input: TextToVideoInput): Promise<GenerationResult> {
       return submitFalJob(
-        config.apiKey,
+        client,
         input.model ?? "fal-ai/fast-svd/text-to-video",
         {
           prompt: input.prompt,
           negative_prompt: input.negativePrompt,
-          video_size: {
-            width: input.width ?? 1024,
-            height: input.height ?? 576,
-          },
+          video_size: { width: input.width ?? 1024, height: input.height ?? 576 },
           seconds: input.duration ?? 4,
           fps: input.fps ?? 24,
         }
@@ -127,7 +99,7 @@ export function createFalAdapter(config: FalConfig): ProviderAdapter {
       input: ImageToVideoInput
     ): Promise<GenerationResult> {
       return submitFalJob(
-        config.apiKey,
+        client,
         input.model ?? "fal-ai/fast-svd/image-to-video",
         {
           image_url: input.imageUrl,
@@ -137,18 +109,12 @@ export function createFalAdapter(config: FalConfig): ProviderAdapter {
     },
   };
 
-  const capabilities: ProviderCapability[] = [
-    textToImage,
-    textToVideo,
-    imageToVideo,
-  ];
+  const capabilities: ProviderCapability[] = [textToImage, textToVideo, imageToVideo];
 
   return {
     provider: falProvider,
     capabilities,
-    getCapability<T extends ProviderCapability>(
-      type: Capability
-    ): T | undefined {
+    getCapability<T extends ProviderCapability>(type: Capability): T | undefined {
       return capabilities.find((c) => c.capability === type) as T | undefined;
     },
   };

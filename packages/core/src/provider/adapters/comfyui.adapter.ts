@@ -12,6 +12,7 @@ import {
   ImageToVideoInput,
 } from "../types";
 import { z } from "zod";
+import { ProviderHttpClient } from "../http";
 
 export const comfyUIProvider: AIProvider = {
   id: "comfyui",
@@ -44,37 +45,26 @@ function defaultTextToImageWorkflow(prompt: string, width: number, height: numbe
 }
 
 async function submitComfyUIJob(
+  client: ProviderHttpClient,
   baseUrl: string,
   workflow: Record<string, unknown>
 ): Promise<GenerationResult> {
   const id = crypto.randomUUID();
 
-  // Submit prompt
-  const submitRes = await fetch(`${baseUrl}/prompt`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt: workflow, client_id: `alphatv-${id}` }),
+  const { prompt_id } = await client.post<{ prompt_id: string }>("/prompt", {
+    prompt: workflow, client_id: `alphatv-${id}`,
   });
-
-  if (!submitRes.ok) {
-    return { id, status: "failed", error: `ComfyUI submit error: ${await submitRes.text()}` };
-  }
-
-  const { prompt_id } = (await submitRes.json()) as { prompt_id: string };
 
   // Poll for result
   let attempts = 0;
   while (attempts < 120) {
     await new Promise((r) => setTimeout(r, 2000));
 
-    const historyRes = await fetch(`${baseUrl}/history/${prompt_id}`);
-    if (!historyRes.ok) { attempts++; continue; }
+    const history = await client.get<Record<string, { outputs: Record<string, { images?: Array<{ filename: string; subfolder: string; type: string }> }> }>>(`/history/${prompt_id}`);
 
-    const history = (await historyRes.json()) as Record<string, { outputs: Record<string, { images?: Array<{ filename: string; subfolder: string; type: string }> }> }>;
     const entry = history[prompt_id];
     if (!entry) { attempts++; continue; }
 
-    // Collect output image URLs
     const outputUrls: string[] = [];
     for (const output of Object.values(entry.outputs)) {
       for (const img of output.images ?? []) {
@@ -93,25 +83,26 @@ async function submitComfyUIJob(
 }
 
 export function createComfyUIAdapter(config: ComfyUIConfig): ProviderAdapter {
+  const client = new ProviderHttpClient({
+    baseUrl: config.baseUrl,
+    timeoutMs: 300_000,
+  });
+
   const textToImage: TextToImageCapability = {
     capability: Capability.TextToImage,
     async generateImage(input: TextToImageInput): Promise<GenerationResult> {
       const workflow = defaultTextToImageWorkflow(
-        input.prompt,
-        input.width ?? 1024,
-        input.height ?? 1024,
-        input.steps ?? 20
+        input.prompt, input.width ?? 1024, input.height ?? 1024, input.steps ?? 20
       );
-      return submitComfyUIJob(config.baseUrl, workflow);
+      return submitComfyUIJob(client, config.baseUrl, workflow);
     },
   };
 
   const textToVideo: TextToVideoCapability = {
     capability: Capability.TextToVideo,
     async generateVideo(): Promise<GenerationResult> {
-      // Use default text-to-image workflow with AnimateDiff extension expected
       const workflow = defaultTextToImageWorkflow("dancing girl", 1024, 576, 20);
-      return submitComfyUIJob(config.baseUrl, workflow);
+      return submitComfyUIJob(client, config.baseUrl, workflow);
     },
   };
 
@@ -119,7 +110,7 @@ export function createComfyUIAdapter(config: ComfyUIConfig): ProviderAdapter {
     capability: Capability.ImageToVideo,
     async generateVideoFromImage(): Promise<GenerationResult> {
       const workflow = defaultTextToImageWorkflow("animate this image", 1024, 576, 20);
-      return submitComfyUIJob(config.baseUrl, workflow);
+      return submitComfyUIJob(client, config.baseUrl, workflow);
     },
   };
 

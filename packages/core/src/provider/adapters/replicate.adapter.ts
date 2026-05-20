@@ -14,6 +14,7 @@ import {
   ImageToImageCapability,
 } from "../types";
 import { z } from "zod";
+import { ProviderHttpClient } from "../http";
 
 export const replicateProvider: AIProvider = {
   id: "replicate",
@@ -32,40 +33,19 @@ export const replicateProvider: AIProvider = {
 type ReplicateConfig = z.infer<typeof replicateProvider.configSchema>;
 
 async function createPrediction(
-  apiToken: string,
+  client: ProviderHttpClient,
   modelName: string,
   input: Record<string, unknown>
 ): Promise<GenerationResult> {
-  const response = await fetch("https://api.replicate.com/v1/predictions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ version: modelName, input }),
-  });
-
-  if (!response.ok) {
-    return {
-      id: crypto.randomUUID(),
-      status: "failed",
-      error: `Replicate error: ${await response.text()}`,
-    };
-  }
-
-  const data = (await response.json()) as {
+  const data = await client.post<{
     id: string;
     status: string;
     output?: string[];
     error?: string;
-  };
+  }>("/predictions", { version: modelName, input });
 
   if (data.status === "succeeded") {
-    return {
-      id: data.id,
-      status: "completed",
-      outputUrls: data.output,
-    };
+    return { id: data.id, status: "completed", outputUrls: data.output };
   }
 
   // Poll until done
@@ -77,39 +57,30 @@ async function createPrediction(
     attempts < 60
   ) {
     await new Promise((r) => setTimeout(r, 3000));
-    const pollRes = await fetch(
-      `https://api.replicate.com/v1/predictions/${prediction.id}`,
-      {
-        headers: { Authorization: `Bearer ${apiToken}` },
-      }
-    );
-    prediction = (await pollRes.json()) as typeof prediction;
+    prediction = await client.get<typeof prediction>(`/predictions/${prediction.id}`);
     attempts++;
   }
 
   if (prediction.status === "failed") {
-    return {
-      id: prediction.id,
-      status: "failed",
-      error: prediction.error,
-    };
+    return { id: prediction.id, status: "failed", error: prediction.error };
   }
 
-  return {
-    id: prediction.id,
-    status: "completed",
-    outputUrls: prediction.output,
-  };
+  return { id: prediction.id, status: "completed", outputUrls: prediction.output };
 }
 
 export function createReplicateAdapter(
   config: ReplicateConfig
 ): ProviderAdapter {
+  const client = new ProviderHttpClient({
+    baseUrl: "https://api.replicate.com/v1",
+    headers: { Authorization: `Bearer ${config.apiToken}` },
+  });
+
   const textToImage: TextToImageCapability = {
     capability: Capability.TextToImage,
     async generateImage(input: TextToImageInput): Promise<GenerationResult> {
       return createPrediction(
-        config.apiToken,
+        client,
         input.model ?? "stability-ai/sdxl:39ed52f2a78e934b3ba6e2a89f5b1c712de7dfea535525255b1aa35c5565e08b",
         {
           prompt: input.prompt,
@@ -127,7 +98,7 @@ export function createReplicateAdapter(
     capability: Capability.TextToVideo,
     async generateVideo(input: TextToVideoInput): Promise<GenerationResult> {
       return createPrediction(
-        config.apiToken,
+        client,
         input.model ?? "anotherjesse/zeroscope-v2-xl:71996d331e8ede8ef7bd76eba4eae88b68ddb7cdb07c138eb1b1e43e7de74fc1",
         {
           prompt: input.prompt,
@@ -146,7 +117,7 @@ export function createReplicateAdapter(
       input: ImageToVideoInput
     ): Promise<GenerationResult> {
       return createPrediction(
-        config.apiToken,
+        client,
         input.model ?? "stability-ai/stable-video-diffusion:3f0457e4619daac51303ce4b64fd7b9d2b7204d51c25b7c17cb6c24c5f4aa1c6",
         {
           input_image: input.imageUrl,
@@ -163,7 +134,7 @@ export function createReplicateAdapter(
       input: ImageToImageInput
     ): Promise<GenerationResult> {
       return createPrediction(
-        config.apiToken,
+        client,
         input.model ?? "stability-ai/sdxl:39ed52f2a78e934b3ba6e2a89f5b1c712de7dfea535525255b1aa35c5565e08b",
         {
           image: input.imageUrl,
@@ -179,18 +150,13 @@ export function createReplicateAdapter(
   };
 
   const capabilities: ProviderCapability[] = [
-    textToImage,
-    textToVideo,
-    imageToVideo,
-    imageToImage,
+    textToImage, textToVideo, imageToVideo, imageToImage,
   ];
 
   return {
     provider: replicateProvider,
     capabilities,
-    getCapability<T extends ProviderCapability>(
-      type: Capability
-    ): T | undefined {
+    getCapability<T extends ProviderCapability>(type: Capability): T | undefined {
       return capabilities.find((c) => c.capability === type) as T | undefined;
     },
   };
