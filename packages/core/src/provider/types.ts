@@ -146,15 +146,19 @@ export interface ConfigField {
 
 // ---- Provider definition ----
 
-export interface AIProvider {
+export interface AIProvider<S extends z.ZodSchema = z.ZodSchema> {
   id: string;
   name: string;
   description: string;
   category: "image" | "video" | "llm" | "multimodal" | "audio" | "local";
   capabilities: Capability[];
-  configSchema: z.ZodSchema;
+  configSchema: S;
   configFields: ConfigField[];
 }
+
+export type AdapterFactory<S extends z.ZodSchema = z.ZodSchema> = (
+  config: z.infer<S>
+) => ProviderAdapter;
 
 export interface ProviderAdapter {
   readonly provider: AIProvider;
