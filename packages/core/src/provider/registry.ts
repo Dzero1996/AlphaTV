@@ -19,7 +19,7 @@ export class ProviderRegistry {
       throw new Error(`Provider "${provider.id}" is already registered`);
     }
     this.providers.set(provider.id, provider);
-    this.factories.set(provider.id, factory);
+    this.factories.set(provider.id, factory as AdapterFactory);
   }
 
   getProvider(id: string): AIProvider | undefined {
