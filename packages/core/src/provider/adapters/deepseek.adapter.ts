@@ -7,6 +7,7 @@ import {
   ProviderAdapter,
   ProviderCapability,
 } from "../types";
+import { ProviderError, type Result } from "../errors";
 import { z } from "zod";
 import { ProviderHttpClient } from "../http";
 
@@ -28,19 +29,22 @@ export const deepseekProvider: AIProvider = {
 
 type DeepSeekConfig = z.infer<typeof deepseekProvider.configSchema>;
 
+type ChatResponse = {
+  choices: Array<{ message: { content: string } }>;
+};
+
 export function createDeepSeekAdapter(config: DeepSeekConfig): ProviderAdapter {
   const baseUrl = config.baseUrl ?? "https://api.deepseek.com/v1";
   const client = new ProviderHttpClient({
     baseUrl,
     headers: { Authorization: `Bearer ${config.apiKey}` },
+    providerId: "deepseek",
   });
 
   const llm: LLMCapability = {
     capability: Capability.LLM,
-    async complete(input: LLMInput): Promise<string> {
-      const data = await client.post<{
-        choices: Array<{ message: { content: string } }>;
-      }>("/chat/completions", {
+    async complete(input: LLMInput) {
+      const result = await client.postResult<ChatResponse>("/chat/completions", {
         model: input.model ?? "deepseek-chat",
         messages: [
           ...(input.systemPrompt ? [{ role: "system", content: input.systemPrompt }] : []),
@@ -49,10 +53,11 @@ export function createDeepSeekAdapter(config: DeepSeekConfig): ProviderAdapter {
         max_tokens: input.maxTokens ?? 4096,
         temperature: input.temperature ?? 0.7,
       });
-      return data.choices[0]?.message.content ?? "";
+      if (!result.ok) return result;
+      return { ok: true, data: result.data.choices[0]?.message.content ?? "" };
     },
 
-    async completeStructured<T>(input: LLMStructuredInput): Promise<T> {
+    async completeStructured<T>(input: LLMStructuredInput) {
       const result = await this.complete({
         prompt: `${input.prompt}\n\nYou must respond with valid JSON only, no markdown code blocks.`,
         systemPrompt: input.systemPrompt,
@@ -61,8 +66,21 @@ export function createDeepSeekAdapter(config: DeepSeekConfig): ProviderAdapter {
         temperature: input.temperature ?? 0.1,
       });
 
-      const cleaned = result.replace(/```json\n?|\n?```/g, "").trim();
-      return input.schema.parse(JSON.parse(cleaned)) as T;
+      if (!result.ok) return result;
+
+      try {
+        const cleaned = result.data.replace(/```json\n?|\n?```/g, "").trim();
+        const parsed = JSON.parse(cleaned);
+        return { ok: true, data: input.schema.parse(parsed) as T };
+      } catch (err) {
+        return {
+          ok: false,
+          error: new ProviderError(
+            err instanceof Error ? err.message : String(err),
+            { code: "VALIDATION", providerId: "deepseek" }
+          ),
+        };
+      }
     },
   };
 

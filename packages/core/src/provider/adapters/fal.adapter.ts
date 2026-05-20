@@ -1,7 +1,6 @@
 import {
   AIProvider,
   Capability,
-  GenerationResult,
   ProviderAdapter,
   ProviderCapability,
   TextToImageCapability,
@@ -11,6 +10,7 @@ import {
   ImageToVideoCapability,
   ImageToVideoInput,
 } from "../types";
+import type { Result } from "../errors";
 import { z } from "zod";
 import { ProviderHttpClient } from "../http";
 
@@ -34,35 +34,26 @@ async function submitFalJob(
   client: ProviderHttpClient,
   endpoint: string,
   input: Record<string, unknown>
-): Promise<GenerationResult> {
-  const data = await client.post<{
+): Promise<Result<{ request_id: string; images?: Array<{ url: string }>; video?: { url: string } }>> {
+  return client.postResult<{
     request_id: string;
     status: string;
     images?: Array<{ url: string }>;
     video?: { url: string };
   }>(`/${endpoint}`, input);
-
-  if (data.images) {
-    return { id: data.request_id, status: "completed", outputUrls: data.images.map((i) => i.url) };
-  }
-
-  if (data.video) {
-    return { id: data.request_id, status: "completed", outputUrls: [data.video.url] };
-  }
-
-  return { id: data.request_id, status: "completed" };
 }
 
 export function createFalAdapter(config: FalConfig): ProviderAdapter {
   const client = new ProviderHttpClient({
     baseUrl: "https://queue.fal.run",
     headers: { Authorization: `Key ${config.apiKey}` },
+    providerId: "fal",
   });
 
   const textToImage: TextToImageCapability = {
     capability: Capability.TextToImage,
-    async generateImage(input: TextToImageInput): Promise<GenerationResult> {
-      return submitFalJob(
+    async generateImage(input: TextToImageInput) {
+      const result = await submitFalJob(
         client,
         input.model ?? "fal-ai/flux/dev",
         {
@@ -73,13 +64,22 @@ export function createFalAdapter(config: FalConfig): ProviderAdapter {
           seed: input.seed,
         }
       );
+      if (!result.ok) return result;
+      return {
+        ok: true,
+        data: {
+          id: result.data.request_id,
+          status: "completed" as const,
+          outputUrls: result.data.images?.map((i) => i.url) ?? (result.data.video ? [result.data.video.url] : []),
+        },
+      };
     },
   };
 
   const textToVideo: TextToVideoCapability = {
     capability: Capability.TextToVideo,
-    async generateVideo(input: TextToVideoInput): Promise<GenerationResult> {
-      return submitFalJob(
+    async generateVideo(input: TextToVideoInput) {
+      const result = await submitFalJob(
         client,
         input.model ?? "fal-ai/fast-svd/text-to-video",
         {
@@ -90,15 +90,22 @@ export function createFalAdapter(config: FalConfig): ProviderAdapter {
           fps: input.fps ?? 24,
         }
       );
+      if (!result.ok) return result;
+      return {
+        ok: true,
+        data: {
+          id: result.data.request_id,
+          status: "completed" as const,
+          outputUrls: result.data.video ? [result.data.video.url] : [],
+        },
+      };
     },
   };
 
   const imageToVideo: ImageToVideoCapability = {
     capability: Capability.ImageToVideo,
-    async generateVideoFromImage(
-      input: ImageToVideoInput
-    ): Promise<GenerationResult> {
-      return submitFalJob(
+    async generateVideoFromImage(input: ImageToVideoInput) {
+      const result = await submitFalJob(
         client,
         input.model ?? "fal-ai/fast-svd/image-to-video",
         {
@@ -106,6 +113,15 @@ export function createFalAdapter(config: FalConfig): ProviderAdapter {
           prompt: input.prompt,
         }
       );
+      if (!result.ok) return result;
+      return {
+        ok: true,
+        data: {
+          id: result.data.request_id,
+          status: "completed" as const,
+          outputUrls: result.data.video ? [result.data.video.url] : [],
+        },
+      };
     },
   };
 

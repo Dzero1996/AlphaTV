@@ -10,6 +10,7 @@ import {
   TextToImageCapability,
   TextToImageInput,
 } from "../types";
+import { ProviderError, type Result } from "../errors";
 import { z } from "zod";
 import { ProviderHttpClient } from "../http";
 
@@ -31,48 +32,47 @@ export const openAIProvider: AIProvider = {
 
 type OpenAIConfig = z.infer<typeof openAIProvider.configSchema>;
 
+type ChatResponse = {
+  choices: Array<{ message: { content: string } }>;
+};
+
 export function createOpenAIAdapter(config: OpenAIConfig): ProviderAdapter {
   const baseUrl = config.baseUrl ?? "https://api.openai.com/v1";
   const client = new ProviderHttpClient({
     baseUrl,
     headers: { Authorization: `Bearer ${config.apiKey}` },
+    providerId: "openai",
   });
 
   const textToImage: TextToImageCapability = {
     capability: Capability.TextToImage,
-    async generateImage(input: TextToImageInput): Promise<GenerationResult> {
-      try {
-        const data = await client.post<{ data: Array<{ url: string }> }>(
-          "/images/generations",
-          {
-            model: input.model ?? "dall-e-3",
-            prompt: input.prompt,
-            n: 1,
-            size: `${input.width ?? 1024}x${input.height ?? 1024}`,
-            response_format: "url",
-          }
-        );
-        return {
+    async generateImage(input: TextToImageInput) {
+      const result = await client.postResult<{ data: Array<{ url: string }> }>(
+        "/images/generations",
+        {
+          model: input.model ?? "dall-e-3",
+          prompt: input.prompt,
+          n: 1,
+          size: `${input.width ?? 1024}x${input.height ?? 1024}`,
+          response_format: "url",
+        }
+      );
+      if (!result.ok) return result;
+      return {
+        ok: true,
+        data: {
           id: crypto.randomUUID(),
-          status: "completed",
-          outputUrls: data.data.map((d) => d.url),
-        };
-      } catch (err) {
-        return {
-          id: crypto.randomUUID(),
-          status: "failed",
-          error: `OpenAI DALL-E error: ${err instanceof Error ? err.message : String(err)}`,
-        };
-      }
+          status: "completed" as const,
+          outputUrls: result.data.data.map((d) => d.url),
+        },
+      };
     },
   };
 
   const llm: LLMCapability = {
     capability: Capability.LLM,
-    async complete(input: LLMInput): Promise<string> {
-      const data = await client.post<{
-        choices: Array<{ message: { content: string } }>;
-      }>("/chat/completions", {
+    async complete(input: LLMInput) {
+      const result = await client.postResult<ChatResponse>("/chat/completions", {
         model: input.model ?? "gpt-4o",
         messages: [
           ...(input.systemPrompt
@@ -83,13 +83,12 @@ export function createOpenAIAdapter(config: OpenAIConfig): ProviderAdapter {
         max_tokens: input.maxTokens ?? 4096,
         temperature: input.temperature ?? 0.7,
       });
-      return data.choices[0]?.message.content ?? "";
+      if (!result.ok) return result;
+      return { ok: true, data: result.data.choices[0]?.message.content ?? "" };
     },
 
-    async completeStructured<T>(input: LLMStructuredInput): Promise<T> {
-      const data = await client.post<{
-        choices: Array<{ message: { content: string } }>;
-      }>("/chat/completions", {
+    async completeStructured<T>(input: LLMStructuredInput) {
+      const result = await client.postResult<ChatResponse>("/chat/completions", {
         model: input.model ?? "gpt-4o",
         messages: [
           ...(input.systemPrompt
@@ -101,8 +100,19 @@ export function createOpenAIAdapter(config: OpenAIConfig): ProviderAdapter {
         temperature: input.temperature ?? 0.3,
         response_format: { type: "json_object" },
       });
-      const raw = JSON.parse(data.choices[0]?.message.content ?? "{}");
-      return input.schema.parse(raw) as T;
+      if (!result.ok) return result;
+      try {
+        const raw = JSON.parse(result.data.choices[0]?.message.content ?? "{}");
+        return { ok: true, data: input.schema.parse(raw) as T };
+      } catch (err) {
+        return {
+          ok: false,
+          error: new ProviderError(
+            err instanceof Error ? err.message : String(err),
+            { code: "VALIDATION", providerId: "openai" }
+          ),
+        };
+      }
     },
   };
 
