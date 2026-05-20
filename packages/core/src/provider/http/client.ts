@@ -1,14 +1,17 @@
 import { HttpClientOptions, RequestOptions } from "./types";
+import { ProviderError, type Result, type ErrorCode } from "../errors";
 
 export class ProviderHttpClient {
   private baseUrl: string;
   private defaultHeaders: Record<string, string>;
   private timeoutMs: number;
+  private providerId: string;
 
   constructor(opts: HttpClientOptions) {
     this.baseUrl = opts.baseUrl.replace(/\/$/, "");
     this.defaultHeaders = opts.headers ?? {};
     this.timeoutMs = opts.timeoutMs ?? 30_000;
+    this.providerId = opts.providerId ?? "unknown";
   }
 
   async post<T>(path: string, body: unknown, opts?: RequestOptions): Promise<T> {
@@ -32,6 +35,23 @@ export class ProviderHttpClient {
     return this.request(path, {
       method: "POST",
       body: formData,
+      timeoutMs: opts?.timeoutMs,
+    });
+  }
+
+  async postResult<T>(path: string, body: unknown, opts?: RequestOptions): Promise<Result<T>> {
+    return this.requestResult<T>(path, {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: { "Content-Type": "application/json", ...opts?.headers },
+      timeoutMs: opts?.timeoutMs,
+    });
+  }
+
+  async getResult<T>(path: string, opts?: RequestOptions): Promise<Result<T>> {
+    return this.requestResult<T>(path, {
+      method: "GET",
+      headers: opts?.headers,
       timeoutMs: opts?.timeoutMs,
     });
   }
@@ -76,7 +96,7 @@ export class ProviderHttpClient {
 
   private async request<T>(
     path: string,
-    opts: { method: string; body?: BodyInit; headers?: Record<string, string>; timeoutMs?: number }
+    opts: { method: string; body?: unknown; headers?: Record<string, string>; timeoutMs?: number }
   ): Promise<T> {
     const url = this.buildUrl(path);
     const headers = this.mergeHeaders(opts.headers);
@@ -86,7 +106,7 @@ export class ProviderHttpClient {
 
     try {
       const response = await fetch(url, {
-        method: opts.method, headers, body: opts.body, signal: controller.signal,
+        method: opts.method, headers, body: opts.body as any, signal: controller.signal,
       });
       if (!response.ok) {
         const bodyText = await response.text().catch(() => "");
@@ -96,6 +116,47 @@ export class ProviderHttpClient {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  private async requestResult<T>(
+    path: string,
+    opts: { method: string; body?: unknown; headers?: Record<string, string>; timeoutMs?: number }
+  ): Promise<Result<T>> {
+    try {
+      const data = await this.request<T>(path, opts);
+      return { ok: true, data };
+    } catch (err) {
+      const status = this.extractStatus(err);
+      const { code, retryable } = this.classifyError(status);
+      const message = err instanceof Error ? err.message : String(err);
+      return {
+        ok: false,
+        error: new ProviderError(message, {
+          code,
+          status,
+          providerId: this.providerId,
+          retryable,
+          raw: err,
+        }),
+      };
+    }
+  }
+
+  private classifyError(status?: number): { code: ErrorCode; retryable: boolean } {
+    if (status === undefined) return { code: "NETWORK", retryable: true };
+    if (status === 401 || status === 403) return { code: "AUTH", retryable: false };
+    if (status === 429) return { code: "RATE_LIMIT", retryable: true };
+    if (status >= 400 && status < 500) return { code: "VALIDATION", retryable: false };
+    if (status >= 500) return { code: "PROVIDER", retryable: true };
+    return { code: "UNKNOWN", retryable: false };
+  }
+
+  private extractStatus(err: unknown): number | undefined {
+    if (err instanceof Error) {
+      const match = err.message.match(/HTTP (\d{3})/);
+      if (match) return parseInt(match[1]!, 10);
+    }
+    return undefined;
   }
 
   private buildUrl(path: string): string {

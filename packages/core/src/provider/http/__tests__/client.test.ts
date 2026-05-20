@@ -73,4 +73,68 @@ describe("ProviderHttpClient", () => {
     const client = new ProviderHttpClient({ baseUrl: "https://api.example.com" });
     await expect(client.post("/test", {})).rejects.toThrow("Connection refused");
   });
+
+  it("HTTP 401 被分类为 AUTH（不可重试）", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: false, status: 401,
+      text: () => Promise.resolve("Unauthorized"),
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const client = new ProviderHttpClient({
+      baseUrl: "https://api.example.com",
+      providerId: "test-provider",
+    });
+
+    const result = await client.postResult("/test", {});
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("AUTH");
+      expect(result.error.status).toBe(401);
+      expect(result.error.providerId).toBe("test-provider");
+      expect(result.error.retryable).toBe(false);
+    }
+  });
+
+  it("HTTP 429 被分类为 RATE_LIMIT（可重试）", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: false, status: 429,
+      text: () => Promise.resolve("Too Many Requests"),
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const client = new ProviderHttpClient({
+      baseUrl: "https://api.example.com",
+      providerId: "test-provider",
+    });
+
+    const result = await client.getResult("/test");
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("RATE_LIMIT");
+      expect(result.error.status).toBe(429);
+      expect(result.error.retryable).toBe(true);
+    }
+  });
+
+  it("网络错误被分类为 NETWORK（可重试）", async () => {
+    const mockFetch = vi.fn().mockRejectedValue(new Error("Connection refused"));
+    vi.stubGlobal("fetch", mockFetch);
+
+    const client = new ProviderHttpClient({
+      baseUrl: "https://api.example.com",
+      providerId: "test-provider",
+    });
+
+    const result = await client.postResult("/test", {});
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("NETWORK");
+      expect(result.error.retryable).toBe(true);
+      expect(result.error.status).toBeUndefined();
+    }
+  });
 });
