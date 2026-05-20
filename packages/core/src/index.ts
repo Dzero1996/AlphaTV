@@ -4,3 +4,5 @@ export * from "./provider";
 export * from "./workflow";
 export * from "./queue";
 export * from "./pipeline";
+export { logger } from "./logger";
+export type { Logger, LogLevel } from "./logger";
