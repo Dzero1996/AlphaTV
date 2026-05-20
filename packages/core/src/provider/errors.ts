@@ -35,3 +35,26 @@ export function isOk<T>(result: Result<T>): result is { ok: true; data: T } {
 export function isErr<T>(result: Result<T>): result is { ok: false; error: ProviderError } {
   return result.ok === false;
 }
+
+export function mapResult<T, U>(result: Result<T>, fn: (data: T) => U): Result<U> {
+  if (!result.ok) return result;
+  return { ok: true, data: fn(result.data) };
+}
+
+export async function mapResultAsync<T, U>(
+  result: Result<T>,
+  fn: (data: T) => Promise<U>
+): Promise<Result<U>> {
+  if (!result.ok) return result;
+  try {
+    return { ok: true, data: await fn(result.data) };
+  } catch (err) {
+    return {
+      ok: false,
+      error: new ProviderError(
+        err instanceof Error ? err.message : String(err),
+        { code: "UNKNOWN", providerId: "unknown" }
+      ),
+    };
+  }
+}

@@ -1,6 +1,7 @@
 import { z } from "zod";
 export { Capability } from "../types";
 import { Capability } from "../types";
+import type { Result } from "./errors";
 
 // ---- Input types ----
 
@@ -88,38 +89,38 @@ export interface GenerationResult {
 
 export interface TextToImageCapability {
   readonly capability: Capability.TextToImage;
-  generateImage(input: TextToImageInput): Promise<GenerationResult>;
+  generateImage(input: TextToImageInput): Promise<Result<GenerationResult>>;
 }
 
 export interface TextToVideoCapability {
   readonly capability: Capability.TextToVideo;
-  generateVideo(input: TextToVideoInput): Promise<GenerationResult>;
+  generateVideo(input: TextToVideoInput): Promise<Result<GenerationResult>>;
 }
 
 export interface ImageToVideoCapability {
   readonly capability: Capability.ImageToVideo;
-  generateVideoFromImage(input: ImageToVideoInput): Promise<GenerationResult>;
+  generateVideoFromImage(input: ImageToVideoInput): Promise<Result<GenerationResult>>;
 }
 
 export interface ImageToImageCapability {
   readonly capability: Capability.ImageToImage;
-  generateImageFromImage(input: ImageToImageInput): Promise<GenerationResult>;
+  generateImageFromImage(input: ImageToImageInput): Promise<Result<GenerationResult>>;
 }
 
 export interface VideoToVideoCapability {
   readonly capability: Capability.VideoToVideo;
-  generateVideoFromVideo(input: ImageToVideoInput): Promise<GenerationResult>;
+  generateVideoFromVideo(input: ImageToVideoInput): Promise<Result<GenerationResult>>;
 }
 
 export interface LLMCapability {
   readonly capability: Capability.LLM;
-  complete(input: LLMInput): Promise<string>;
-  completeStructured<T>(input: LLMStructuredInput): Promise<T>;
+  complete(input: LLMInput): Promise<Result<string>>;
+  completeStructured<T>(input: LLMStructuredInput): Promise<Result<T>>;
 }
 
 export interface TextToSpeechCapability {
   readonly capability: Capability.TextToSpeech;
-  generateSpeech(input: TextToSpeechInput): Promise<GenerationResult>;
+  generateSpeech(input: TextToSpeechInput): Promise<Result<GenerationResult>>;
 }
 
 export type ProviderCapability =
