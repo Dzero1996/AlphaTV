@@ -8,6 +8,7 @@ import {
   ProviderCapability,
 } from "../types";
 import { z } from "zod";
+import { ProviderHttpClient } from "../http";
 
 export const deepseekProvider: AIProvider = {
   id: "deepseek",
@@ -29,34 +30,25 @@ type DeepSeekConfig = z.infer<typeof deepseekProvider.configSchema>;
 
 export function createDeepSeekAdapter(config: DeepSeekConfig): ProviderAdapter {
   const baseUrl = config.baseUrl ?? "https://api.deepseek.com/v1";
+  const client = new ProviderHttpClient({
+    baseUrl,
+    headers: { Authorization: `Bearer ${config.apiKey}` },
+  });
 
   const llm: LLMCapability = {
     capability: Capability.LLM,
     async complete(input: LLMInput): Promise<string> {
-      const response = await fetch(`${baseUrl}/chat/completions`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${config.apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: input.model ?? "deepseek-chat",
-          messages: [
-            ...(input.systemPrompt ? [{ role: "system", content: input.systemPrompt }] : []),
-            { role: "user", content: input.prompt },
-          ],
-          max_tokens: input.maxTokens ?? 4096,
-          temperature: input.temperature ?? 0.7,
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error(`DeepSeek LLM error: ${await response.text()}`);
-      }
-
-      const data = (await response.json()) as {
+      const data = await client.post<{
         choices: Array<{ message: { content: string } }>;
-      };
+      }>("/chat/completions", {
+        model: input.model ?? "deepseek-chat",
+        messages: [
+          ...(input.systemPrompt ? [{ role: "system", content: input.systemPrompt }] : []),
+          { role: "user", content: input.prompt },
+        ],
+        max_tokens: input.maxTokens ?? 4096,
+        temperature: input.temperature ?? 0.7,
+      });
       return data.choices[0]?.message.content ?? "";
     },
 
