@@ -520,3 +520,194 @@ describe("OrchestrationEngine — run (parallel levels)", () => {
     expect(result.nodeResults["unknown-1"]!.status).toBe("failed");
   });
 });
+
+describe("OrchestrationEngine — hooks", () => {
+  const mockProviders = { getAdapterCapability: vi.fn(), listAll: vi.fn() } as any;
+
+  function makeWorldEngine() {
+    const engine = new OrchestrationEngine();
+    engine.registerExecutor({
+      nodeType: "world",
+      inputResourceTypes: [],
+      outputResourceType: "worldSetting",
+      execute: async () => ({ ok: true, data: { name: "t", description: "", era: "", location: "", atmosphere: "" } }),
+    });
+    return engine;
+  }
+
+  function makeWorldGraph(): OrchestrationGraph {
+    return {
+      nodes: [
+        { id: "w", type: "world", config: { type: "world", providerId: "d", prompt: "t" } },
+      ],
+      edges: [],
+    };
+  }
+
+  it("executes a single hook after all nodes complete", async () => {
+    const engine = makeWorldEngine();
+    let hookRan = false;
+
+    const result = await engine.run(makeWorldGraph(), {
+      providers: mockProviders,
+      onProgress: () => {},
+    }, undefined, [{
+      name: "test-hook",
+      async execute(results, _ctx) {
+        hookRan = true;
+        expect(results["w"]!.status).toBe("completed");
+      },
+    }]);
+
+    expect(hookRan).toBe(true);
+    expect(result.hookErrors).toHaveLength(0);
+    expect(result.status).toBe("completed");
+  });
+
+  it("skips hook when dependency fails", async () => {
+    const engine = makeWorldEngine();
+    const log: string[] = [];
+
+    const hooks = [
+      {
+        name: "hook-a",
+        async execute(_results, _ctx) { throw new Error("a failed"); },
+      },
+      {
+        name: "hook-b",
+        dependsOn: ["hook-a"],
+        async execute(_results, _ctx) { log.push("b ran"); },
+      },
+      {
+        name: "hook-c",
+        async execute(_results, _ctx) { log.push("c ran"); },
+      },
+    ];
+
+    const result = await engine.run(makeWorldGraph(), {
+      providers: mockProviders,
+      onProgress: () => {},
+    }, undefined, hooks);
+
+    expect(log).toEqual(["c ran"]);
+    expect(result.hookErrors.length).toBeGreaterThanOrEqual(1);
+    expect(result.hookErrors.some(e => e.hookName === "hook-a")).toBe(true);
+  });
+
+  it("isolates hook failure — subsequent hooks still run", async () => {
+    const engine = makeWorldEngine();
+    const log: string[] = [];
+
+    const hooks = [
+      {
+        name: "hook-a",
+        async execute(_results, _ctx) { throw new Error("a failed"); },
+      },
+      {
+        name: "hook-b",
+        async execute(_results, _ctx) { log.push("b ran"); },
+      },
+    ];
+
+    const result = await engine.run(makeWorldGraph(), {
+      providers: mockProviders,
+      onProgress: () => {},
+    }, undefined, hooks);
+
+    expect(log).toContain("b ran");
+    expect(result.hookErrors).toHaveLength(1);
+    expect(result.hookErrors[0]!.hookName).toBe("hook-a");
+  });
+
+  it("works without hooks (backward compatible)", async () => {
+    const engine = makeWorldEngine();
+
+    const result = await engine.run(makeWorldGraph(), {
+      providers: mockProviders,
+      onProgress: () => {},
+    });
+
+    expect(result.status).toBe("completed");
+    expect(result.hookErrors).toHaveLength(0);
+    expect(result.nodeResults["w"]!.status).toBe("completed");
+  });
+
+  it("allows results mutation across hooks", async () => {
+    const engine = makeWorldEngine();
+
+    const hooks = [
+      {
+        name: "hook-a",
+        async execute(results, _ctx) {
+          (results["w"]!.output as any).hooked = true;
+        },
+      },
+      {
+        name: "hook-b",
+        async execute(results, _ctx) {
+          expect((results["w"]!.output as any).hooked).toBe(true);
+        },
+      },
+    ];
+
+    const result = await engine.run(makeWorldGraph(), {
+      providers: mockProviders,
+      onProgress: () => {},
+    }, undefined, hooks);
+
+    expect(result.hookErrors).toHaveLength(0);
+  });
+
+  it("hook is no-op when no compose nodes exist", async () => {
+    const engine = makeWorldEngine();
+    let visited = false;
+
+    const hooks = [{
+      name: "ffmpeg-compose",
+      async execute(results, _ctx) {
+        for (const r of Object.values(results)) {
+          if (r.nodeType === "compose" && r.status === "completed") visited = true;
+        }
+      },
+    }];
+
+    const result = await engine.run(makeWorldGraph(), {
+      providers: mockProviders,
+      onProgress: () => {},
+    }, undefined, hooks);
+
+    expect(visited).toBe(false);
+    expect(result.hookErrors).toHaveLength(0);
+  });
+
+  it("computes status correctly — failed node → status failed", async () => {
+    const engine = new OrchestrationEngine();
+    engine.registerExecutor({
+      nodeType: "world",
+      inputResourceTypes: [],
+      outputResourceType: "worldSetting",
+      execute: async () => ({ ok: false, error: new ProviderError("API down", { code: "PROVIDER", providerId: "test" }) }),
+    });
+
+    const result = await engine.run(makeWorldGraph(), {
+      providers: mockProviders,
+      onProgress: () => {},
+    });
+
+    expect(result.status).toBe("failed");
+    expect(result.nodeResults["w"]!.status).toBe("failed");
+  });
+
+  it("rejects hooks with unknown dependency", async () => {
+    const engine = makeWorldEngine();
+
+    await expect(engine.run(makeWorldGraph(), {
+      providers: mockProviders,
+      onProgress: () => {},
+    }, undefined, [{
+      name: "hook-x",
+      dependsOn: ["nonexistent"],
+      async execute() {},
+    }])).rejects.toThrow(/unknown hook/i);
+  });
+});

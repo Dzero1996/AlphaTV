@@ -3,7 +3,16 @@ import type {
   GraphValidationError, NodeExecutionResult, GraphExecutionResult,
 } from "./types";
 import { NODE_INPUT_RESOURCES, NODE_OUTPUT_RESOURCE } from "./types";
-import type { NodeExecutor, ExecutionContext } from "./executors/types";
+import type { NodeExecutor, ExecutionContext, PostExecutionHook, HookContext } from "./executors/types";
+import { WorldExecutor } from "./executors/world.executor";
+import { CharacterExecutor } from "./executors/character.executor";
+import { SceneExecutor } from "./executors/scene.executor";
+import { StyleExecutor } from "./executors/style.executor";
+import { ScriptExecutor } from "./executors/script.executor";
+import { StoryboardExecutor } from "./executors/storyboard.executor";
+import { ShotExecutor } from "./executors/shot.executor";
+import { AudioExecutor } from "./executors/audio.executor";
+import { ComposeExecutor } from "./executors/compose.executor";
 
 export interface ExecutionCallbacks {
   onNodeComplete?: (nodeId: string, result: NodeExecutionResult) => Promise<void>;
@@ -16,6 +25,20 @@ interface ValidationResult {
 
 export class OrchestrationEngine {
   private executors = new Map<string, NodeExecutor<any, any>>();
+
+  static createWithDefaults(): OrchestrationEngine {
+    const engine = new OrchestrationEngine();
+    engine.registerExecutor(new WorldExecutor());
+    engine.registerExecutor(new CharacterExecutor());
+    engine.registerExecutor(new SceneExecutor());
+    engine.registerExecutor(new StyleExecutor());
+    engine.registerExecutor(new ScriptExecutor());
+    engine.registerExecutor(new StoryboardExecutor());
+    engine.registerExecutor(new ShotExecutor());
+    engine.registerExecutor(new AudioExecutor());
+    engine.registerExecutor(new ComposeExecutor());
+    return engine;
+  }
 
   registerExecutor<TConfig, TOutput>(executor: NodeExecutor<TConfig, TOutput>): void {
     this.executors.set(executor.nodeType, executor);
@@ -113,6 +136,7 @@ export class OrchestrationEngine {
     return false;
   }
 
+  /** @deprecated Use {@link getTopologicalLevels} for level-based parallel execution. */
   topologicalSort(graph: OrchestrationGraph): OrchestrationNode[] {
     const inDegree = new Map<string, number>();
     const adj = new Map<string, string[]>();
@@ -211,7 +235,8 @@ export class OrchestrationEngine {
   async run(
     graph: OrchestrationGraph,
     ctx: ExecutionContext,
-    callbacks?: ExecutionCallbacks
+    callbacks?: ExecutionCallbacks,
+    hooks?: PostExecutionHook[],
   ): Promise<GraphExecutionResult> {
     const startedAt = new Date().toISOString();
     const levels = this.getTopologicalLevels(graph);
@@ -223,7 +248,7 @@ export class OrchestrationEngine {
         for (const node of level) {
           if (!results.has(node.id)) {
             results.set(node.id, {
-              nodeId: node.id, status: "skipped", error: "Execution aborted",
+              nodeId: node.id, nodeType: node.type, status: "skipped", error: "Execution aborted",
             });
           }
         }
@@ -248,7 +273,68 @@ export class OrchestrationEngine {
     const nodeResults: Record<string, NodeExecutionResult> = {};
     results.forEach((v, k) => { nodeResults[k] = v; });
 
-    return { nodeResults, startedAt, completedAt: new Date().toISOString() };
+    // Execute hooks sequentially after all nodes complete
+    const hookErrors: { hookName: string; error: string }[] = [];
+    if (hooks && hooks.length > 0) {
+      const hookCtx: HookContext = {};
+      this.validateHooks(hooks);
+      await this.executeHooks(hooks, nodeResults, hookCtx, hookErrors);
+    }
+
+    const status = this.computeStatus(nodeResults);
+
+    return { status, nodeResults, hookErrors, startedAt, completedAt: new Date().toISOString() };
+  }
+
+  private computeStatus(nodeResults: Record<string, NodeExecutionResult>): "completed" | "failed" {
+    for (const r of Object.values(nodeResults)) {
+      if (r.status === "failed") return "failed";
+    }
+    return "completed";
+  }
+
+  private validateHooks(hooks: PostExecutionHook[]): void {
+    const hookNames = new Set(hooks.map(h => h.name));
+    for (const hook of hooks) {
+      if (hook.dependsOn) {
+        for (const dep of hook.dependsOn) {
+          if (!hookNames.has(dep)) {
+            throw new Error(`Hook "${hook.name}" depends on unknown hook "${dep}"`);
+          }
+        }
+      }
+    }
+  }
+
+  private async executeHooks(
+    hooks: PostExecutionHook[],
+    nodeResults: Record<string, NodeExecutionResult>,
+    ctx: HookContext,
+    hookErrors: { hookName: string; error: string }[],
+  ): Promise<void> {
+    const failedHooks = new Set<string>();
+
+    for (const hook of hooks) {
+      if (hook.dependsOn) {
+        const dependencyFailed = hook.dependsOn.some(dep => failedHooks.has(dep));
+        if (dependencyFailed) {
+          console.warn(`Hook "${hook.name}" skipped: dependency "${hook.dependsOn.find(d => failedHooks.has(d))}" failed`);
+          failedHooks.add(hook.name);
+          continue;
+        }
+      }
+
+      console.log(`Executing hook: ${hook.name}`);
+      try {
+        await hook.execute(nodeResults, ctx);
+        console.log(`Hook "${hook.name}" completed`);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(`Hook "${hook.name}" failed:`, message);
+        hookErrors.push({ hookName: hook.name, error: message });
+        failedHooks.add(hook.name);
+      }
+    }
   }
 
   private async executeNode(
@@ -262,7 +348,7 @@ export class OrchestrationEngine {
     for (const edge of incomingEdges) {
       if (failedNodes.has(edge.source)) {
         return {
-          nodeId: node.id, status: "skipped",
+          nodeId: node.id, nodeType: node.type, status: "skipped",
           error: `Upstream node "${edge.source}" failed`,
         };
       }
@@ -273,7 +359,7 @@ export class OrchestrationEngine {
     const executor = this.executors.get(node.type);
     if (!executor) {
       return {
-        nodeId: node.id, status: "failed",
+        nodeId: node.id, nodeType: node.type, status: "failed",
         error: `No executor registered for node type "${node.type}"`,
       };
     }
@@ -283,7 +369,7 @@ export class OrchestrationEngine {
       resources = this.resolveResources(node.id, graph.edges, results);
     } catch (err) {
       return {
-        nodeId: node.id, status: "failed",
+        nodeId: node.id, nodeType: node.type, status: "failed",
         error: err instanceof Error ? err.message : String(err),
       };
     }
@@ -293,14 +379,14 @@ export class OrchestrationEngine {
 
     if (!execResult.ok) {
       return {
-        nodeId: node.id, status: "failed",
+        nodeId: node.id, nodeType: node.type, status: "failed",
         error: execResult.error.message,
         completedAt: new Date().toISOString(),
       };
     }
 
     return {
-      nodeId: node.id, status: "completed",
+      nodeId: node.id, nodeType: node.type, status: "completed",
       output: execResult.data,
       completedAt: new Date().toISOString(),
     };
@@ -312,6 +398,7 @@ export class OrchestrationEngine {
     results: Map<string, NodeExecutionResult>
   ): void {
     const downstream = new Set<string>();
+    const nodeMap = new Map(graph.nodes.map(n => [n.id, n]));
     const queue = [failedNodeId];
     while (queue.length > 0) {
       const current = queue.shift()!;
@@ -324,8 +411,9 @@ export class OrchestrationEngine {
     }
     for (const nodeId of downstream) {
       if (!results.has(nodeId)) {
+        const node = nodeMap.get(nodeId);
         results.set(nodeId, {
-          nodeId, status: "skipped",
+          nodeId, nodeType: node?.type ?? "compose", status: "skipped",
           error: `Upstream node "${failedNodeId}" failed`,
         });
       }
