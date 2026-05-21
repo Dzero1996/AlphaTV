@@ -3,6 +3,7 @@ import type { CompositionRecipe, VideoClip, AudioTrack } from "@alphatv/core";
 import { spawn } from "child_process";
 import path from "path";
 import fs from "fs/promises";
+import { updateNodeResult } from "./utils/update-node-result";
 
 const STORAGE_DIR =
   process.env.STORAGE_DIR ?? path.join(process.cwd(), "..", "..", "storage");
@@ -14,27 +15,24 @@ export interface ComposeJobData {
   downloadDir: string;
 }
 
-export async function composeJob(jobData: ComposeJobData | undefined) {
-  if (!jobData) return { success: false, error: "No job data" };
-  const { executionId, nodeId, recipe } = jobData;
+export async function renderVideo(
+  recipe: CompositionRecipe,
+  outputPath: string,
+  onProgress?: (percent: number) => void,
+): Promise<string> {
+  const outputDir = path.dirname(outputPath);
+  await fs.mkdir(outputDir, { recursive: true });
 
-  console.log(
-    `Composing video for node ${nodeId}: ${recipe.clips.length} clips, ${recipe.transitions.length} transitions, ${recipe.audioTracks.length} audio tracks`,
-  );
+  onProgress?.(5);
+
+  const srtFile = path.join(outputDir, "subtitles.srt");
+  const sanitizedSrt = sanitizeSubtitle(recipe.subtitleSrt);
+  await fs.writeFile(srtFile, sanitizedSrt, "utf-8");
+
+  onProgress?.(10);
 
   try {
-    await updateNodeStatus(executionId, nodeId, "running", 0);
-
-    const outputDir = path.join(STORAGE_DIR, executionId, nodeId);
-    await fs.mkdir(outputDir, { recursive: true });
-
-    const outputFile = path.join(outputDir, `composed-${Date.now()}.mp4`);
-    const srtFile = path.join(outputDir, "subtitles.srt");
-    await fs.writeFile(srtFile, recipe.subtitleSrt, "utf-8");
-
-    const hasTransitions = recipe.transitions.some(
-      (t) => t.type !== "none",
-    );
+    const hasTransitions = recipe.transitions.some((t) => t.type !== "none");
 
     if (hasTransitions) {
       await composeWithTransitions(
@@ -47,7 +45,7 @@ export async function composeJob(jobData: ComposeJobData | undefined) {
         recipe.width,
         recipe.height,
         outputDir,
-        outputFile,
+        outputPath,
       );
     } else {
       await composeSimple(
@@ -58,30 +56,49 @@ export async function composeJob(jobData: ComposeJobData | undefined) {
         recipe.width,
         recipe.height,
         outputDir,
-        outputFile,
+        outputPath,
       );
     }
 
-    await updateNodeStatus(executionId, nodeId, "completed", 100, undefined, [
-      outputFile,
-    ]);
+    onProgress?.(100);
+    return outputPath;
+  } finally {
+    try { await fs.unlink(srtFile); } catch {}
+  }
+}
+
+export async function composeJob(jobData: ComposeJobData | undefined) {
+  if (!jobData) return { success: false, error: "No job data" };
+  const { executionId, nodeId, recipe } = jobData;
+
+  console.log(
+    `Composing video for node ${nodeId}: ${recipe.clips.length} clips, ${recipe.transitions.length} transitions, ${recipe.audioTracks.length} audio tracks`,
+  );
+
+  try {
+    await updateNodeResult(executionId, nodeId, { status: "running", progress: 0 });
+
+    const outputDir = path.join(STORAGE_DIR, executionId, nodeId);
+    const outputFile = path.join(outputDir, `composed-${Date.now()}.mp4`);
+
+    await renderVideo(recipe, outputFile);
+
+    await updateNodeResult(executionId, nodeId, {
+      status: "completed",
+      progress: 100,
+      outputUrls: [outputFile],
+    });
 
     return { success: true, outputPath: outputFile };
   } catch (error) {
-    console.error(`Compose job failed for node ${nodeId}:`, error);
-    await updateNodeStatus(
-      executionId,
-      nodeId,
-      "failed",
-      0,
-      undefined,
-      [],
-      error instanceof Error ? error.message : String(error),
-    );
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : String(error),
-    };
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`Compose job failed for node ${nodeId}:`, message);
+    await updateNodeResult(executionId, nodeId, {
+      status: "failed",
+      progress: 0,
+      error: message,
+    });
+    return { success: false, error: message };
   }
 }
 
@@ -257,6 +274,23 @@ async function composeWithTransitions(
   await runFfmpeg(args);
 }
 
+async function fetchWithRetry(url: string, retries = 3): Promise<Response> {
+  let lastErr: unknown;
+  for (let i = 0; i < retries; i++) {
+    try {
+      const resp = await fetch(url);
+      if (resp.ok) return resp;
+      lastErr = new Error(`HTTP ${resp.status} for ${url}`);
+    } catch (err) {
+      lastErr = err;
+    }
+    if (i < retries - 1) {
+      await new Promise(r => setTimeout(r, Math.pow(2, i) * 1000));
+    }
+  }
+  throw lastErr;
+}
+
 async function normalizeInputs(
   clips: VideoClip[],
   workDir: string,
@@ -269,9 +303,7 @@ async function normalizeInputs(
         await fs.access(localPath);
         normalized.push(localPath);
       } catch {
-        const resp = await fetch(clip.videoUrl);
-        if (!resp.ok)
-          throw new Error(`Failed to download ${clip.videoUrl}`);
+        const resp = await fetchWithRetry(clip.videoUrl);
         const buf = Buffer.from(await resp.arrayBuffer());
         await fs.writeFile(localPath, buf);
         normalized.push(localPath);
@@ -295,9 +327,7 @@ async function normalizeAudioInputs(
         await fs.access(localPath);
         result.push({ path: localPath, track });
       } catch {
-        const resp = await fetch(track.url);
-        if (!resp.ok)
-          throw new Error(`Failed to download audio ${track.url}`);
+        const resp = await fetchWithRetry(track.url);
         const buf = Buffer.from(await resp.arrayBuffer());
         await fs.writeFile(localPath, buf);
         result.push({ path: localPath, track });
@@ -309,17 +339,29 @@ async function normalizeAudioInputs(
   return result;
 }
 
+function sanitizeSubtitle(srt: string): string {
+  return srt
+    .replace(/`/g, "'")
+    .replace(/\$\(/g, "\\$(")
+    .replace(/;/g, "\\;");
+}
+
 function bgrColor(color: string): string {
   const hex = color.replace("#", "");
   if (hex.length !== 6) return "FFFFFF";
   return hex.substring(4, 6) + hex.substring(2, 4) + hex.substring(0, 2);
 }
 
-function runFfmpeg(args: string[]): Promise<void> {
+function runFfmpeg(args: string[], timeoutMs = 300_000): Promise<void> {
   return new Promise((resolve, reject) => {
     const proc = spawn("ffmpeg", args, {
       stdio: ["ignore", "pipe", "pipe"],
     });
+
+    const timer = setTimeout(() => {
+      proc.kill("SIGKILL");
+      reject(new Error("ffmpeg timed out after 300s"));
+    }, timeoutMs);
 
     let stderr = "";
     if (proc.stderr) {
@@ -329,6 +371,7 @@ function runFfmpeg(args: string[]): Promise<void> {
     }
 
     proc.on("close", (code) => {
+      clearTimeout(timer);
       if (code === 0) {
         resolve();
       } else {
@@ -337,52 +380,9 @@ function runFfmpeg(args: string[]): Promise<void> {
     });
 
     proc.on("error", (err) => {
+      clearTimeout(timer);
       reject(new Error(`ffmpeg spawn failed: ${err.message}`));
     });
   });
 }
 
-async function updateNodeStatus(
-  executionId: string,
-  nodeId: string,
-  status: string,
-  progress: number,
-  outputData?: unknown,
-  outputUrls?: string[],
-  error?: string,
-) {
-  const execution = await db.execution.findUnique({
-    where: { id: executionId },
-  });
-  if (!execution) return;
-
-  const nodeResults = (execution.nodeResults as Record<string, any>) ?? {};
-  nodeResults[nodeId] = {
-    nodeId,
-    status,
-    progress,
-    ...(outputData ? { outputData } : {}),
-    ...(outputUrls ? { outputUrls } : {}),
-    ...(error ? { error } : {}),
-    ...(status === "running" ? { startedAt: new Date().toISOString() } : {}),
-    ...(status === "completed" || status === "failed"
-      ? { completedAt: new Date().toISOString() }
-      : {}),
-  };
-
-  const allDone = Object.values(nodeResults).every(
-    (r: any) => r.status === "completed" || r.status === "failed",
-  );
-  const hasFailed = Object.values(nodeResults).some(
-    (r: any) => r.status === "failed",
-  );
-
-  await db.execution.update({
-    where: { id: executionId },
-    data: {
-      nodeResults,
-      status: allDone ? (hasFailed ? "failed" : "completed") : "running",
-      ...(allDone ? { completedAt: new Date() } : {}),
-    },
-  });
-}
