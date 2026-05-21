@@ -12,9 +12,10 @@ import {
   ShotExecutor,
   AudioExecutor,
   ComposeExecutor,
-  providerRegistry,
+  QUEUE_NAMES,
   type OrchestrationGraph,
 } from "@alphatv/core";
+import { getPgboss } from "@/lib/pgboss";
 
 const OrchestrationNodeSchema = z.object({
   id: z.string(),
@@ -57,7 +58,7 @@ engine.registerExecutor(new ComposeExecutor());
 
 export const graphRouter = router({
   run: protectedProcedure
-    .input(z.object({ graph: OrchestrationGraphSchema }))
+    .input(z.object({ graph: OrchestrationGraphSchema, workflowId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const graph = input.graph as unknown as OrchestrationGraph;
 
@@ -69,12 +70,57 @@ export const graphRouter = router({
         });
       }
 
-      const result = await engine.run(graph, {
-        providers: providerRegistry,
-        onProgress: () => {},
+      // Verify workflow belongs to user
+      const workflow = await ctx.db.workflow.findFirst({
+        where: {
+          id: input.workflowId,
+          project: { userId: ctx.user.id },
+        },
+      });
+      if (!workflow) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Workflow not found",
+        });
+      }
+
+      // Create execution record
+      const execution = await ctx.db.execution.create({
+        data: {
+          workflowId: input.workflowId,
+          status: "pending",
+          nodeResults: {},
+        },
       });
 
-      return result;
+      // Dispatch to worker
+      const boss = await getPgboss();
+      await boss.publish(QUEUE_NAMES.EXECUTE_ORCH_GRAPH, {
+        executionId: execution.id,
+        workflowId: input.workflowId,
+      });
+
+      return { executionId: execution.id };
+    }),
+
+  getStatus: protectedProcedure
+    .input(z.object({ executionId: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const execution = await ctx.db.execution.findFirst({
+        where: {
+          id: input.executionId,
+          workflow: { project: { userId: ctx.user.id } },
+        },
+      });
+
+      if (!execution) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Execution not found",
+        });
+      }
+
+      return execution;
     }),
 
   rerun: protectedProcedure

@@ -1,6 +1,8 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { OrchestrationEngine } from "../engine";
+import type { ExecutionContext } from "../executors/types";
 import type { OrchestrationGraph, OrchestrationNode, OrchestrationEdge } from "../types";
+import { ProviderError } from "../../provider/errors";
 
 function makeNode(
   id: string,
@@ -275,5 +277,246 @@ describe("OrchestrationEngine — topologicalSort", () => {
     const ids = sorted.map(n => n.id);
     expect(ids.indexOf("world-1")).toBeLessThan(ids.indexOf("char-1"));
     expect(ids.indexOf("world-1")).toBeLessThan(ids.indexOf("char-2"));
+  });
+});
+
+describe("OrchestrationEngine — getTopologicalLevels", () => {
+  it("returns levels for a linear graph (world → char → script)", () => {
+    const graph: OrchestrationGraph = {
+      nodes: [
+        {
+          id: "world-1", type: "world",
+          config: { type: "world", providerId: "deepseek", prompt: "test" },
+        },
+        {
+          id: "char-1", type: "character",
+          config: { type: "character", providerId: "deepseek", name: "A", description: "test", outputCount: 1 },
+        },
+        {
+          id: "script-1", type: "script",
+          config: { type: "script", providerId: "deepseek" },
+        },
+      ],
+      edges: [
+        makeEdge("e1", "world-1", "char-1", "worldSetting"),
+        makeEdge("e2", "char-1", "script-1", "character"),
+      ],
+    };
+    const levels = mockEngine.getTopologicalLevels(graph);
+    expect(levels).toHaveLength(3);
+    expect(levels[0]!.map(n => n.id)).toEqual(["world-1"]);
+    expect(levels[1]!.map(n => n.id)).toEqual(["char-1"]);
+    expect(levels[2]!.map(n => n.id)).toEqual(["script-1"]);
+  });
+
+  it("groups independent nodes into same level", () => {
+    const graph: OrchestrationGraph = {
+      nodes: [
+        {
+          id: "world-1", type: "world",
+          config: { type: "world", providerId: "deepseek", prompt: "test" },
+        },
+        {
+          id: "char-1", type: "character",
+          config: { type: "character", providerId: "deepseek", name: "A", description: "test", outputCount: 1 },
+        },
+        {
+          id: "char-2", type: "character",
+          config: { type: "character", providerId: "deepseek", name: "B", description: "test", outputCount: 1 },
+        },
+      ],
+      edges: [
+        makeEdge("e1", "world-1", "char-1", "worldSetting"),
+        makeEdge("e2", "world-1", "char-2", "worldSetting"),
+      ],
+    };
+    const levels = mockEngine.getTopologicalLevels(graph);
+    expect(levels).toHaveLength(2);
+    expect(levels[0]!.map(n => n.id)).toEqual(["world-1"]);
+    expect(levels[1]!.map(n => n.id).sort()).toEqual(["char-1", "char-2"]);
+  });
+
+  it("handles single node", () => {
+    const graph: OrchestrationGraph = {
+      nodes: [
+        {
+          id: "world-1", type: "world",
+          config: { type: "world", providerId: "deepseek", prompt: "test" },
+        },
+      ],
+      edges: [],
+    };
+    const levels = mockEngine.getTopologicalLevels(graph);
+    expect(levels).toHaveLength(1);
+    expect(levels[0]!.map(n => n.id)).toEqual(["world-1"]);
+  });
+
+  it("handles diamond graph with correct levels", () => {
+    const graph: OrchestrationGraph = {
+      nodes: [
+        {
+          id: "world-1", type: "world",
+          config: { type: "world", providerId: "deepseek", prompt: "test" },
+        },
+        {
+          id: "char-1", type: "character",
+          config: { type: "character", providerId: "deepseek", name: "A", description: "test", outputCount: 1 },
+        },
+        {
+          id: "scene-1", type: "scene",
+          config: { type: "scene", providerId: "deepseek", location: "test", mood: "test" },
+        },
+        {
+          id: "script-1", type: "script",
+          config: { type: "script", providerId: "deepseek" },
+        },
+      ],
+      edges: [
+        makeEdge("e1", "world-1", "char-1", "worldSetting"),
+        makeEdge("e2", "world-1", "scene-1", "worldSetting"),
+        makeEdge("e3", "char-1", "script-1", "character"),
+        makeEdge("e4", "scene-1", "script-1", "scene"),
+      ],
+    };
+    const levels = mockEngine.getTopologicalLevels(graph);
+    expect(levels).toHaveLength(3);
+    expect(levels[0]!.map(n => n.id)).toEqual(["world-1"]);
+    expect(levels[1]!.map(n => n.id).sort()).toEqual(["char-1", "scene-1"]);
+    expect(levels[2]!.map(n => n.id)).toEqual(["script-1"]);
+  });
+});
+
+describe("OrchestrationEngine — run (parallel levels)", () => {
+  const mockProviders = { getAdapterCapability: vi.fn(), listAll: vi.fn() } as any;
+
+  it("executes in dependency order with parallel levels", async () => {
+    const engine = new OrchestrationEngine();
+    const order: string[] = [];
+
+    engine.registerExecutor({
+      nodeType: "world",
+      inputResourceTypes: [],
+      outputResourceType: "worldSetting",
+      execute: async (_c: any, _r: any, _ctx: any) => {
+        order.push("world");
+        await new Promise(r => setTimeout(r, 50));
+        return { ok: true, data: { name: "t", description: "", era: "", location: "", atmosphere: "" } };
+      },
+    });
+    engine.registerExecutor({
+      nodeType: "character",
+      inputResourceTypes: ["worldSetting"],
+      outputResourceType: "character",
+      execute: async (_c: any, _r: any, _ctx: any) => {
+        order.push("char");
+        return { ok: true, data: { name: "A", appearance: "", personality: "", background: "", referenceImages: [] } };
+      },
+    });
+
+    const graph: OrchestrationGraph = {
+      nodes: [
+        { id: "w", type: "world", config: { type: "world", providerId: "d", prompt: "test" } },
+        { id: "c", type: "character", config: { type: "character", providerId: "d", name: "A", description: "t", outputCount: 1 } },
+      ],
+      edges: [makeEdge("e", "w", "c", "worldSetting")],
+    };
+
+    const result = await engine.run(graph, {
+      providers: mockProviders,
+      onProgress: () => {},
+    });
+
+    expect(order.indexOf("world")).toBeLessThan(order.indexOf("char"));
+    expect(result.nodeResults["w"]!.status).toBe("completed");
+    expect(result.nodeResults["c"]!.status).toBe("completed");
+  });
+
+  it("skips downstream nodes when upstream fails", async () => {
+    const engine = new OrchestrationEngine();
+
+    engine.registerExecutor({
+      nodeType: "world",
+      inputResourceTypes: [],
+      outputResourceType: "worldSetting",
+      execute: async () => ({ ok: false, error: new ProviderError("API down", { code: "PROVIDER", providerId: "test" }) }),
+    });
+    engine.registerExecutor({
+      nodeType: "character",
+      inputResourceTypes: ["worldSetting"],
+      outputResourceType: "character",
+      execute: async () => ({ ok: true, data: { name: "A", appearance: "", personality: "", background: "", referenceImages: [] } }),
+    });
+
+    const graph: OrchestrationGraph = {
+      nodes: [
+        { id: "w", type: "world", config: { type: "world", providerId: "d", prompt: "t" } },
+        { id: "c", type: "character", config: { type: "character", providerId: "d", name: "A", description: "t", outputCount: 1 } },
+      ],
+      edges: [makeEdge("e", "w", "c", "worldSetting")],
+    };
+
+    const result = await engine.run(graph, {
+      providers: mockProviders,
+      onProgress: () => {},
+    });
+
+    expect(result.nodeResults["w"]!.status).toBe("failed");
+    expect(result.nodeResults["c"]!.status).toBe("skipped");
+  });
+
+  it("calls onNodeComplete for each node", async () => {
+    const engine = new OrchestrationEngine();
+    const completed: string[] = [];
+
+    engine.registerExecutor({
+      nodeType: "world",
+      inputResourceTypes: [],
+      outputResourceType: "worldSetting",
+      execute: async () => ({ ok: true, data: { name: "t", description: "", era: "", location: "", atmosphere: "" } }),
+    });
+    engine.registerExecutor({
+      nodeType: "character",
+      inputResourceTypes: ["worldSetting"],
+      outputResourceType: "character",
+      execute: async () => ({ ok: true, data: { name: "A", appearance: "", personality: "", background: "", referenceImages: [] } }),
+    });
+
+    const graph: OrchestrationGraph = {
+      nodes: [
+        { id: "w", type: "world", config: { type: "world", providerId: "d", prompt: "t" } },
+        { id: "c", type: "character", config: { type: "character", providerId: "d", name: "A", description: "t", outputCount: 1 } },
+      ],
+      edges: [makeEdge("e", "w", "c", "worldSetting")],
+    };
+
+    await engine.run(graph, {
+      providers: mockProviders,
+      onProgress: () => {},
+    }, {
+      onNodeComplete: async (nodeId, _result) => {
+        completed.push(nodeId);
+      },
+    });
+
+    expect(completed).toContain("w");
+    expect(completed).toContain("c");
+  });
+
+  it("fails node with no registered executor", async () => {
+    const engine = new OrchestrationEngine();
+
+    const graph: OrchestrationGraph = {
+      nodes: [
+        { id: "unknown-1", type: "world", config: { type: "world", providerId: "d", prompt: "t" } },
+      ],
+      edges: [],
+    };
+
+    const result = await engine.run(graph, {
+      providers: mockProviders,
+      onProgress: () => {},
+    });
+
+    expect(result.nodeResults["unknown-1"]!.status).toBe("failed");
   });
 });

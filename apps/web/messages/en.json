@@ -133,7 +133,12 @@
       "zoomOut": "Zoom out",
       "fitView": "Fit view",
       "interactive": "Interactive",
-      "nonInteractive": "Non-interactive"
+      "nonInteractive": "Non-interactive",
+      "run": "Run",
+      "running": "Running",
+      "dispatched": "Execution dispatched",
+      "executeSuccess": "Graph executed successfully",
+      "executeError": "Graph execution failed"
     },
     "status": {
       "pending": "Pending",

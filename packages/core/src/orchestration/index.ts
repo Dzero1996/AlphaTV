@@ -1,6 +1,6 @@
 export * from "./types";
 export * from "./executors/types";
-export { OrchestrationEngine } from "./engine";
+export { OrchestrationEngine, type ExecutionCallbacks } from "./engine";
 
 // Executors
 export { WorldExecutor } from "./executors/world.executor";

@@ -5,6 +5,10 @@ import type {
 import { NODE_INPUT_RESOURCES, NODE_OUTPUT_RESOURCE } from "./types";
 import type { NodeExecutor, ExecutionContext } from "./executors/types";
 
+export interface ExecutionCallbacks {
+  onNodeComplete?: (nodeId: string, result: NodeExecutionResult) => Promise<void>;
+}
+
 interface ValidationResult {
   valid: boolean;
   errors: GraphValidationError[];
@@ -25,12 +29,10 @@ export class OrchestrationEngine {
       return { valid: false, errors };
     }
 
-    // 1. Cycle detection
     if (this.hasCycle(graph)) {
       errors.push({ message: "Graph contains a cycle", code: "CYCLE" });
     }
 
-    // 2. Resource type matching on edges
     for (const edge of graph.edges) {
       const sourceNode = graph.nodes.find(n => n.id === edge.source);
       const targetNode = graph.nodes.find(n => n.id === edge.target);
@@ -38,7 +40,7 @@ export class OrchestrationEngine {
       if (!sourceNode || !targetNode) {
         errors.push({
           edgeId: edge.id,
-          message: `Edge references nonexistent node`,
+          message: "Edge references nonexistent node",
           code: "RESOURCE_TYPE_MISMATCH",
         });
         continue;
@@ -65,7 +67,6 @@ export class OrchestrationEngine {
       }
     }
 
-    // 3. Provider existence check
     for (const node of graph.nodes) {
       if (node.type !== "compose") {
         const config = node.config as { providerId?: string };
@@ -82,7 +83,6 @@ export class OrchestrationEngine {
     return { valid: errors.length === 0, errors };
   }
 
-  // DFS cycle detection
   private hasCycle(graph: OrchestrationGraph): boolean {
     const adj = new Map<string, string[]>();
     for (const node of graph.nodes) adj.set(node.id, []);
@@ -146,6 +146,49 @@ export class OrchestrationEngine {
     return order.map(id => nodeMap.get(id)!);
   }
 
+  getTopologicalLevels(graph: OrchestrationGraph): OrchestrationNode[][] {
+    const inDegree = new Map<string, number>();
+    const adj = new Map<string, string[]>();
+
+    for (const node of graph.nodes) {
+      inDegree.set(node.id, 0);
+      adj.set(node.id, []);
+    }
+    for (const edge of graph.edges) {
+      adj.get(edge.source)?.push(edge.target);
+      inDegree.set(edge.target, (inDegree.get(edge.target) ?? 0) + 1);
+    }
+
+    const levels: OrchestrationNode[][] = [];
+    let currentLevel: string[] = [];
+    for (const [nodeId, degree] of inDegree) {
+      if (degree === 0) currentLevel.push(nodeId);
+    }
+
+    const nodeMap = new Map(graph.nodes.map(n => [n.id, n]));
+    const remaining = new Set(graph.nodes.map(n => n.id));
+
+    while (currentLevel.length > 0) {
+      const levelNodes = currentLevel.map(id => nodeMap.get(id)!);
+      levels.push(levelNodes);
+      for (const id of currentLevel) remaining.delete(id);
+
+      const nextLevel: string[] = [];
+      for (const nodeId of currentLevel) {
+        for (const neighbor of adj.get(nodeId) ?? []) {
+          const newDegree = (inDegree.get(neighbor) ?? 1) - 1;
+          inDegree.set(neighbor, newDegree);
+          if (newDegree === 0 && remaining.has(neighbor)) {
+            nextLevel.push(neighbor);
+          }
+        }
+      }
+      currentLevel = nextLevel;
+    }
+
+    return levels;
+  }
+
   resolveResources(
     nodeId: string,
     edges: OrchestrationEdge[],
@@ -167,61 +210,38 @@ export class OrchestrationEngine {
 
   async run(
     graph: OrchestrationGraph,
-    ctx: ExecutionContext
+    ctx: ExecutionContext,
+    callbacks?: ExecutionCallbacks
   ): Promise<GraphExecutionResult> {
     const startedAt = new Date().toISOString();
-    const sorted = this.topologicalSort(graph);
+    const levels = this.getTopologicalLevels(graph);
     const results = new Map<string, NodeExecutionResult>();
+    const failedNodes = new Set<string>();
 
-    for (const node of sorted) {
+    for (const level of levels) {
       if (ctx.signal?.aborted) {
-        results.set(node.id, {
-          nodeId: node.id, status: "skipped", error: "Execution aborted",
-        });
+        for (const node of level) {
+          if (!results.has(node.id)) {
+            results.set(node.id, {
+              nodeId: node.id, status: "skipped", error: "Execution aborted",
+            });
+          }
+        }
         continue;
       }
 
-      ctx.onProgress(node.id, 0);
+      const levelPromises = level.map(node =>
+        this.executeNode(node, graph, results, failedNodes, ctx)
+      );
+      const levelResults = await Promise.all(levelPromises);
 
-      const executor = this.executors.get(node.type);
-      if (!executor) {
-        results.set(node.id, {
-          nodeId: node.id, status: "failed",
-          error: `No executor registered for node type "${node.type}"`,
-        });
-        continue;
-      }
-
-      let resources: Record<string, unknown> = {};
-      try {
-        resources = this.resolveResources(node.id, graph.edges, results);
-      } catch (err) {
-        results.set(node.id, {
-          nodeId: node.id, status: "failed",
-          error: err instanceof Error ? err.message : String(err),
-        });
-        continue;
-      }
-
-      results.set(node.id, {
-        nodeId: node.id, status: "running", startedAt: new Date().toISOString(),
-      });
-
-      const execResult = await executor.execute(node.config, resources, ctx);
-      ctx.onProgress(node.id, 100);
-
-      if (!execResult.ok) {
-        results.set(node.id, {
-          nodeId: node.id, status: "failed",
-          error: execResult.error.message,
-          completedAt: new Date().toISOString(),
-        });
-      } else {
-        results.set(node.id, {
-          nodeId: node.id, status: "completed",
-          output: execResult.data,
-          completedAt: new Date().toISOString(),
-        });
+      for (const r of levelResults) {
+        results.set(r.nodeId, r);
+        if (r.status === "failed") {
+          failedNodes.add(r.nodeId);
+          this.markDownstreamSkipped(r.nodeId, graph, results);
+        }
+        await callbacks?.onNodeComplete?.(r.nodeId, r);
       }
     }
 
@@ -229,5 +249,86 @@ export class OrchestrationEngine {
     results.forEach((v, k) => { nodeResults[k] = v; });
 
     return { nodeResults, startedAt, completedAt: new Date().toISOString() };
+  }
+
+  private async executeNode(
+    node: OrchestrationNode,
+    graph: OrchestrationGraph,
+    results: Map<string, NodeExecutionResult>,
+    failedNodes: Set<string>,
+    ctx: ExecutionContext
+  ): Promise<NodeExecutionResult> {
+    const incomingEdges = graph.edges.filter(e => e.target === node.id);
+    for (const edge of incomingEdges) {
+      if (failedNodes.has(edge.source)) {
+        return {
+          nodeId: node.id, status: "skipped",
+          error: `Upstream node "${edge.source}" failed`,
+        };
+      }
+    }
+
+    ctx.onProgress(node.id, 0);
+
+    const executor = this.executors.get(node.type);
+    if (!executor) {
+      return {
+        nodeId: node.id, status: "failed",
+        error: `No executor registered for node type "${node.type}"`,
+      };
+    }
+
+    let resources: Record<string, unknown> = {};
+    try {
+      resources = this.resolveResources(node.id, graph.edges, results);
+    } catch (err) {
+      return {
+        nodeId: node.id, status: "failed",
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+
+    const execResult = await executor.execute(node.config, resources, ctx);
+    ctx.onProgress(node.id, 100);
+
+    if (!execResult.ok) {
+      return {
+        nodeId: node.id, status: "failed",
+        error: execResult.error.message,
+        completedAt: new Date().toISOString(),
+      };
+    }
+
+    return {
+      nodeId: node.id, status: "completed",
+      output: execResult.data,
+      completedAt: new Date().toISOString(),
+    };
+  }
+
+  private markDownstreamSkipped(
+    failedNodeId: string,
+    graph: OrchestrationGraph,
+    results: Map<string, NodeExecutionResult>
+  ): void {
+    const downstream = new Set<string>();
+    const queue = [failedNodeId];
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      for (const edge of graph.edges) {
+        if (edge.source === current && !downstream.has(edge.target)) {
+          downstream.add(edge.target);
+          queue.push(edge.target);
+        }
+      }
+    }
+    for (const nodeId of downstream) {
+      if (!results.has(nodeId)) {
+        results.set(nodeId, {
+          nodeId, status: "skipped",
+          error: `Upstream node "${failedNodeId}" failed`,
+        });
+      }
+    }
   }
 }

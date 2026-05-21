@@ -1,11 +1,11 @@
 "use client";
 
+import { useState, useEffect, useRef } from "react";
 import { useReactFlow } from "@xyflow/react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui";
 import { ZoomIn, ZoomOut, Maximize, Play } from "lucide-react";
-import { useEditorStore } from "@/stores";
-import { useGraphStore } from "@/stores";
+import { useEditorStore, useGraphStore, useWorkflowStore } from "@/stores";
 import { trpc } from "@/lib/trpc";
 import { reactFlowToOrchestration } from "@/lib/conversion";
 import { toast } from "sonner";
@@ -14,22 +14,64 @@ export function EditorControls() {
   const t = useTranslations("editor.controls");
   const { zoomIn, zoomOut, fitView } = useReactFlow();
   const { isRunning, setIsRunning, setResults, setError } = useGraphStore();
+  const workflowId = useWorkflowStore((s) => s.workflowId);
+  const [executionId, setExecutionId] = useState<string | null>(null);
+  const prevNodeResults = useRef<string | null>(null);
+
   const runGraph = trpc.graph.run.useMutation({
     onSuccess: (data) => {
-      setResults(data.nodeResults as any);
-      toast.success(t("executeSuccess"));
+      toast.success(t("dispatched"));
+      setExecutionId(data.executionId);
+      prevNodeResults.current = null;
     },
     onError: (err) => {
       setError(err.message);
+      setIsRunning(false);
       toast.error(err.message);
     },
   });
 
+  // Poll execution status
+  const { data: execStatus } = trpc.graph.getStatus.useQuery(
+    { executionId: executionId! },
+    {
+      enabled: !!executionId && isRunning,
+      refetchInterval: 1000,
+    },
+  );
+
+  useEffect(() => {
+    if (!execStatus || !executionId) return;
+    const status = execStatus.status as string;
+
+    if (status === "completed" || status === "failed") {
+      setExecutionId(null);
+      setIsRunning(false);
+
+      const nodeResults = execStatus.nodeResults as Record<string, any> | null;
+      const resultsKey = JSON.stringify(nodeResults ?? {});
+      if (nodeResults && resultsKey !== prevNodeResults.current) {
+        prevNodeResults.current = resultsKey;
+        setResults(nodeResults as any);
+      }
+
+      if (status === "completed") {
+        toast.success(t("executeSuccess"));
+      } else {
+        toast.error(t("executeError"));
+      }
+    }
+  }, [execStatus, executionId, setIsRunning, setResults, t]);
+
   const handleRun = () => {
     const graph = useEditorStore.getState().getGraph();
     const orchGraph = reactFlowToOrchestration(graph);
+    if (!workflowId) {
+      toast.error("Workflow not loaded");
+      return;
+    }
     setIsRunning(true);
-    runGraph.mutate({ graph: orchGraph as any });
+    runGraph.mutate({ graph: orchGraph as any, workflowId });
   };
 
   return (
