@@ -63,12 +63,13 @@ describe("provider registry", () => {
   it("has providers registered", () => {
     // The adapter index auto-registers all providers on import
     const all = providerRegistry.listAll();
-    expect(all.length).toBe(7);
+    expect(all.length).toBe(8);
     const ids = all.map((p) => p.id);
     expect(ids).toContain("openai");
     expect(ids).toContain("deepseek");
     expect(ids).toContain("minimax");
     expect(ids).toContain("kimi");
+    expect(ids).toContain("doubao");
     expect(ids).toContain("replicate");
     expect(ids).toContain("fal");
     expect(ids).toContain("comfyui");
