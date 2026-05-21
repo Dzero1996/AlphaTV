@@ -183,6 +183,7 @@ export type NodeStatus = "pending" | "running" | "completed" | "failed" | "skipp
 
 export interface NodeExecutionResult {
   nodeId: string;
+  nodeType: OrchestrationNodeType;
   status: NodeStatus;
   output?: unknown;
   error?: string;
@@ -191,7 +192,9 @@ export interface NodeExecutionResult {
 }
 
 export interface GraphExecutionResult {
+  status: "completed" | "failed";
   nodeResults: Record<string, NodeExecutionResult>;
+  hookErrors: { hookName: string; error: string }[];
   startedAt: string;
   completedAt: string;
 }
