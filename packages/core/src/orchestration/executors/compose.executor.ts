@@ -3,7 +3,7 @@ import type { Result } from "../../provider/errors";
 import type { NodeExecutor, ExecutionContext } from "./types";
 import type {
   VideoClip,
-  AudioTrackResource,
+  AudioTrack,
   FinalVideo,
   CompositionRecipe,
   SubtitleConfig,
@@ -42,7 +42,7 @@ export class ComposeExecutor
       };
     }
 
-    const audio = resources.audioTrack as AudioTrackResource | undefined;
+    const audio = resources.audioTrack as AudioTrack | undefined;
     const totalMs = clips.reduce(
       (sum, clip) => sum + clip.durationMs,
       0,
@@ -68,7 +68,7 @@ export class ComposeExecutor
       burnToVideo: config.burnSubtitles ?? true,
     };
 
-    const audioTracks: AudioTrackResource[] = audio ? [audio] : [];
+    const audioTracks: AudioTrack[] = audio ? [audio] : [];
 
     const recipe: CompositionRecipe = {
       outputFormat: "mp4",

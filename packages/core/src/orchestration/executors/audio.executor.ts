@@ -2,12 +2,12 @@ import { ProviderError } from "../../provider/errors";
 import type { Result } from "../../provider/errors";
 import { Capability, type TextToSpeechCapability } from "../../provider/types";
 import type { NodeExecutor, ExecutionContext } from "./types";
-import type { Script, AudioTrackResource } from "../types";
+import type { Script, AudioTrack } from "../types";
 
 export class AudioExecutor
   implements NodeExecutor<
     { type: "audio"; providerId: string; voice?: string; speed?: number },
-    AudioTrackResource
+    AudioTrack
   >
 {
   readonly nodeType = "audio";
@@ -23,7 +23,7 @@ export class AudioExecutor
     },
     resources: Record<string, unknown>,
     ctx: ExecutionContext,
-  ): Promise<Result<AudioTrackResource>> {
+  ): Promise<Result<AudioTrack>> {
     const script = resources.script as Script | undefined;
     if (!script?.lines?.length) {
       return {

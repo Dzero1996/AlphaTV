@@ -3,9 +3,14 @@ import {
   providerRegistry,
   Capability,
   NodeType,
+  type VideoClip,
+  type CompositionRecipe,
+  type TransitionConfig,
+  type SubtitleConfig,
 } from "@alphatv/core";
 import path from "path";
 import fs from "fs/promises";
+import { composeJob } from "./compose-job";
 
 const STORAGE_DIR =
   process.env.STORAGE_DIR ?? path.join(process.cwd(), "..", "..", "storage");
@@ -35,9 +40,70 @@ export async function processNodeJob(jobData: NodeJobData | undefined) {
     let outputUrls: string[] = [];
 
     if (nodeType === NodeType.Compose) {
-      // Compose is handled by a separate job
-      outputData = { composed: true };
-      outputUrls = [];
+      const upstreamUrls = (inputData?.outputUrls as string[]) ?? [];
+      const clips: VideoClip[] = upstreamUrls.map((url, i) => ({
+        frame: {
+          line: {
+            narration: "",
+            visualDescription: "",
+            durationMs: (inputData?.clipDurations as number[])?.[i] ?? 3000,
+          },
+          imageUrl: "",
+          prompt: "",
+          modelId: "",
+        },
+        videoUrl: url,
+        durationMs: (inputData?.clipDurations as number[])?.[i] ?? 3000,
+        modelId: "",
+      }));
+
+      if (clips.length > 0) {
+        const transitions: TransitionConfig[] = [];
+        const transType = (nodeConfig.transitionType as string) ?? "none";
+        if (transType !== "none") {
+          for (let i = 0; i < clips.length - 1; i++) {
+            transitions.push({
+              type: transType as TransitionConfig["type"],
+              durationMs: (nodeConfig.transitionDurationMs as number) ?? 500,
+            });
+          }
+        }
+
+        const subtitleConfig: SubtitleConfig = {
+          fontSize: (nodeConfig.subtitleFontSize as number) ?? 24,
+          fontColor: (nodeConfig.subtitleFontColor as string) ?? "white",
+          position: ((nodeConfig.subtitlePosition as string) ?? "bottom") as "bottom" | "top",
+          burnToVideo: (nodeConfig.burnSubtitles as boolean) ?? true,
+        };
+
+        const recipe: CompositionRecipe = {
+          outputFormat: "mp4",
+          width: (nodeConfig.outputWidth as number) ?? 1920,
+          height: (nodeConfig.outputHeight as number) ?? 1080,
+          fps: (nodeConfig.fps as number) ?? 30,
+          clips,
+          transitions,
+          audioTracks: [],
+          subtitleConfig,
+          subtitleSrt: "",
+        };
+
+        const storageDir = STORAGE_DIR;
+        const downloadDir = path.join(storageDir, executionId, nodeId);
+
+        const composeResult = await composeJob({
+          executionId,
+          nodeId,
+          recipe,
+          downloadDir,
+        });
+
+        outputData = { composed: true, recipe };
+        outputUrls = composeResult.success ? [composeResult.outputPath!] : [];
+      } else {
+        outputData = { composed: false, error: "No upstream clips" };
+        outputUrls = [];
+      }
     } else {
       // Resolve provider adapter
       if (providerConfigId) {

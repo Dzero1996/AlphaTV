@@ -12,7 +12,7 @@ import type {
   Script,
   Storyboard,
   VideoClip,
-  AudioTrackResource,
+  AudioTrack,
   FinalVideo,
 } from "../types";
 import {

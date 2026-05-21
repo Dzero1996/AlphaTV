@@ -1,18 +1,45 @@
 import { ProviderError, type Result } from "../../provider/errors";
-import type { PipelineStep, VideoClip, FinalVideo, PipelineContext } from "../types";
+import type {
+  PipelineStep,
+  VideoClip,
+  FinalVideo,
+  PipelineContext,
+  TransitionConfig,
+  SubtitleConfig,
+  AudioTrack,
+} from "../types";
+
+export interface ComposeStepConfig {
+  outputWidth?: number;
+  outputHeight?: number;
+  fps?: number;
+  transitionType?: "none" | "fade" | "crossfade";
+  transitionDurationMs?: number;
+  subtitleFontSize?: number;
+  subtitleFontColor?: string;
+  subtitlePosition?: "bottom" | "top";
+  burnSubtitles?: boolean;
+  bgmUrl?: string;
+  bgmVolume?: number;
+}
 
 export class ComposeStep implements PipelineStep<VideoClip[], FinalVideo> {
   name = "ComposeStep";
 
-  async execute(input: VideoClip[], ctx: PipelineContext): Promise<Result<FinalVideo>> {
+  constructor(private config: ComposeStepConfig = {}) {}
+
+  async execute(
+    input: VideoClip[],
+    ctx: PipelineContext,
+  ): Promise<Result<FinalVideo>> {
     if (!input || input.length === 0) {
-      const result: Result<FinalVideo> = {
+      return {
         ok: false,
         error: new ProviderError("No video clips to compose", {
-          code: "VALIDATION", providerId: "pipeline",
+          code: "VALIDATION",
+          providerId: "pipeline",
         }),
       };
-      return result;
     }
 
     ctx.onProgress(this.name, 0);
@@ -23,18 +50,57 @@ export class ComposeStep implements PipelineStep<VideoClip[], FinalVideo> {
       const end = start + clip.durationMs;
       return `${i + 1}\n${toSrtTime(start)} --> ${toSrtTime(end)}\n${clip.frame.line.narration}\n`;
     });
+    const subtitleSrt = srtParts.join("\n");
+
+    const transitions: TransitionConfig[] = [];
+    if (this.config.transitionType && this.config.transitionType !== "none") {
+      for (let i = 0; i < input.length - 1; i++) {
+        transitions.push({
+          type: this.config.transitionType,
+          durationMs: this.config.transitionDurationMs ?? 500,
+        });
+      }
+    }
+
+    const subtitleConfig: SubtitleConfig = {
+      fontSize: this.config.subtitleFontSize ?? 24,
+      fontColor: this.config.subtitleFontColor ?? "white",
+      position: this.config.subtitlePosition ?? "bottom",
+      burnToVideo: this.config.burnSubtitles ?? true,
+    };
+
+    const audioTracks: AudioTrack[] = [];
+    if (this.config.bgmUrl) {
+      audioTracks.push({
+        url: this.config.bgmUrl,
+        volume: this.config.bgmVolume ?? 0.3,
+        startMs: 0,
+        loop: true,
+        label: "bgm",
+      });
+    }
 
     const finalVideo: FinalVideo = {
       url: "",
       durationMs: totalMs,
       format: "mp4",
-      subtitles: srtParts.join("\n"),
+      subtitles: subtitleSrt,
+      recipe: {
+        outputFormat: "mp4",
+        width: this.config.outputWidth ?? 1920,
+        height: this.config.outputHeight ?? 1080,
+        fps: this.config.fps ?? 30,
+        clips: input,
+        transitions,
+        audioTracks,
+        subtitleConfig,
+        subtitleSrt,
+      },
     };
 
     ctx.store.set("finalVideo", finalVideo);
     ctx.onProgress(this.name, 100);
-    const result: Result<FinalVideo> = { ok: true, data: finalVideo };
-    return result;
+    return { ok: true, data: finalVideo };
   }
 }
 

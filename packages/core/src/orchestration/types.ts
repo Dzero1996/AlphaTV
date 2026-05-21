@@ -129,7 +129,7 @@ export interface VideoClip {
   modelId: string;
 }
 
-export interface AudioTrackResource {
+export interface AudioTrack {
   url: string;
   volume: number;
   startMs: number;
@@ -151,7 +151,7 @@ export interface CompositionRecipe {
   fps: number;
   clips: VideoClip[];
   transitions: TransitionConfig[];
-  audioTracks: AudioTrackResource[];
+  audioTracks: AudioTrack[];
   subtitleConfig: SubtitleConfig;
   subtitleSrt: string;
 }

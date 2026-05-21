@@ -1,25 +1,118 @@
-# Architecture Refactor Design
+# Architecture Refactor Design v2
 
-**Status:** Approved  
-**Date:** 2026-05-20  
-**Scope:** AlphaTV monorepo — type safety, HTTP layer, error handling, state management, testing, CI
+**Status:** Approved
+**Date:** 2026-05-20 (v2 revision)
+**Scope:** AlphaTV monorepo — adapter consolidation, type safety, HTTP layer, error handling, pipeline engine, state management, testing, CI
+**Related:** [Product Design Doc](./2026-05-20-alphaTV-product-design.md)
 
 ## Context
 
-AlphaTV is an open-source AI video creation platform (Next.js 15 + tRPC + React Flow + Zustand). The project is at 3 commits. A codebase review identified 6 categories of architecture issues. This refactor fixes them in dependency order, establishing a solid engineering foundation before feature and UX parity work against LibTV.
+AlphaTV's product direction is confirmed: **open-source, end-to-end AI video creation platform**, benchmarked against liblib.tv but open-source. Core differentiators: open-source self-deployable + complete script→storyboard→video pipeline + more intuitive node editor than ComfyUI.
+
+v1 of this architecture design focused on general engineering improvements. v2 is driven by product goals — every architecture decision serves the "script→storyboard→video" core pipeline.
+
+### Key Changes from v1
+
+| Dimension | v1 | v2 |
+|-----------|----|----|
+| Adapter count | 14 adapters, fix types | **5 core adapters, deep integration** |
+| Core goal | Eliminate tech debt | **Support the video pipeline** |
+| New module | None | **Pipeline Engine** |
+| Phase organization | 6 flat phases | **Two acts: Foundation + Pipeline** |
+| Adapter requirements | Type safety | Type safety + **deep capability coverage** + streaming |
 
 ## Guiding Principles
 
-- **Type safety end-to-end.** No `as any` escapes in the provider chain.
-- **Don't repeat yourself.** Shared HTTP and error infrastructure, not 14 copies.
-- **Every Phase is a standalone PR.** No multi-thousand-line monolith diffs.
-- **Test what you build.** Each Phase introduces or expands test coverage for the code it touches.
+- **Product goals drive architecture.** Every phase serves the script→storyboard→video pipeline. Don't refactor for cleanliness alone.
+- **Depth over breadth.** 5 adapters, each with complete capability coverage, proper error handling, and streaming support — not 14 shallow wrappers.
+- **End-to-end type safety.** Eliminate all `as any` escapes in the provider chain.
+- **Every phase is a standalone reviewable PR.** No multi-thousand-line monolith diffs.
+- **Test what you build.** Each phase introduces or expands test coverage for the code it touches.
 
-## Phase 1: Type-Safe Provider Registration
+## Architecture Overview
 
-**Current state:** `AdapterFactory = (config: unknown) => ProviderAdapter`. All 14 registrations cast `as any`. The Zod schema has no compile-time connection to the adapter's config type.
+```
+┌─────────────────────────────────────────────────────┐
+│  apps/web (Next.js 15 + React Flow)                 │
+│  ┌──────────┐ ┌──────────┐ ┌──────────────────┐    │
+│  │ Script   │ │Storyboard│ │ Shot / Compose   │    │
+│  │ Node     │ │ Node     │ │ Nodes            │    │
+│  └─────┬────┘ └────┬─────┘ └───────┬──────────┘    │
+│        │            │               │                │
+│  ┌─────┴────────────┴───────────────┴──────────┐    │
+│  │        Pipeline Engine (packages/core)       │    │
+│  │  ScriptStep → StoryboardStep → ShotStep      │    │
+│  │              → ComposeStep                   │    │
+│  └──────────────────────┬───────────────────────┘    │
+│                         │                             │
+│  ┌──────────────────────┴───────────────────────┐    │
+│  │     Provider Layer (packages/core)            │    │
+│  │  ┌──────────┐  ┌──────────┐  ┌──────────┐    │    │
+│  │  │ Provider │  │  HTTP    │  │  Error   │    │    │
+│  │  │ Registry │  │  Client  │  │ Handling │    │    │
+│  │  └──────────┘  └──────────┘  └──────────┘    │    │
+│  │                                             │    │
+│  │  5 Core Adapters:                           │    │
+│  │  OpenAI │ DeepSeek │ Replicate │ fal.ai     │    │
+│  │  │ ComfyUI                                  │    │
+│  └─────────────────────────────────────────────┘    │
+└─────────────────────────────────────────────────────┘
+```
 
-**Target:** Generic `ProviderRegistry` that links schema → config → adapter.
+## 5 Core Adapters
+
+Selection criteria: serves the video pipeline, complementary capabilities, covers LLM + text-to-image + image-to-video.
+
+| Adapter | Core Capabilities | Pipeline Role |
+|---------|------------------|---------------|
+| **OpenAI** | LLM (GPT-4o) + Text-to-Image (DALL-E 3) | Script generation + storyboard images |
+| **DeepSeek** | LLM (DeepSeek-V3) | Script generation (domestic alt) |
+| **Replicate** | Text-to-Image (SD/SDXL) + Image-to-Video | Storyboard images + video clip generation |
+| **fal.ai** | Text-to-Image (Flux) + Image-to-Video | Storyboard images + video clip generation |
+| **ComfyUI** | Text-to-Image + Image-to-Video (self-hosted workflows) | Advanced user custom pipelines |
+
+### Removed Adapters
+
+The following adapters are removed from core (preserved in git history, community can restore):
+- Anthropic (overlaps with OpenAI, can add back later)
+- Custom HTTP (replaced by ProviderHttpClient)
+- Ollama (self-hosted scenario, community contribution later)
+- LocalTTS (audio out of v1 scope)
+- Tongyi, Zhipu, Kimi, Qianfan, MiniMax (domestic models covered by DeepSeek + ComfyUI, add back as needed)
+
+## Execution Order
+
+```
+Act I: Foundation                    Act II: Pipeline
+┌─────────────────────┐           ┌─────────────────────┐
+│ Phase 1: Adapter     │           │ Phase 4: Pipeline    │
+│ Consolidation +      │──────┐    │ Engine              │
+│ Type Safety          │      │    │ (packages/core)     │
+└─────────────────────┘      │    └──────────┬──────────┘
+                             │               │
+┌─────────────────────┐      │    ┌──────────┴──────────┐
+│ Phase 2: Shared HTTP │      │    │ Phase 5: Pipeline    │
+│ Client               │──────┤    │ State Management    │
+└─────────────────────┘      │    └──────────┬──────────┘
+                             │               │
+┌─────────────────────┐      │    ┌──────────┴──────────┐
+│ Phase 3: Unified     │      │    │ Phase 6: Testing +   │
+│ Error Handling       │──────┘    │ CI/CD (full coverage)│
+└─────────────────────┘           └─────────────────────┘
+```
+
+Phases 1→2→3 are sequential (each builds on the prior). Phases 4, 5, 6 are sequential after Phase 3 (pipeline engine depends on HTTP client and error handling).
+
+---
+
+## Phase 1: Adapter Consolidation + Type Safety
+
+**Current state:** 14 adapters, all using `as any` to bypass type checking. `AdapterFactory = (config: unknown) => ProviderAdapter`. No compile-time connection between Zod schema and adapter config type. Shallow capability coverage — most adapters only implement basic calls, no streaming, no error classification, no retry.
+
+**Target:**
+1. Remove 9 non-core adapters
+2. Generic `ProviderRegistry` linking schema → config → adapter
+3. 5 retained adapters: verify capability coverage matrix for each
 
 ```
 // Before
@@ -31,30 +124,49 @@ type AdapterFactory<S extends z.ZodSchema> = (config: z.infer<S>) => ProviderAda
 providerRegistry.register(p, createAdapter) // no cast
 ```
 
+### Capability Matrix for 5 Adapters
+
+| Adapter | LLM | Text-to-Image | Image-to-Video | Streaming | Self-hosted |
+|---------|:---:|:------------:|:-------------:|:---------:|:----------:|
+| OpenAI | ✓ | ✓ (DALL-E) | - | ✓ | - |
+| DeepSeek | ✓ | - | - | ✓ | - |
+| Replicate | - | ✓ (SD/SDXL) | ✓ | ✓ | - |
+| fal.ai | - | ✓ (Flux) | ✓ | ✓ | - |
+| ComfyUI | - | ✓ | ✓ | - | ✓ |
+
 ### Changes
 
-- `AIProvider` gains a generic `S extends z.ZodSchema` parameter for `configSchema`
-- `AdapterFactory<S>` replaces the untyped function signature
-- `ProviderRegistry.register<S>()` constrains factory to match provider's schema
-- All 14 adapter files: remove `as any` from registration calls
-- All 14 adapter files: remove `as any` / `as unknown` from config consumption (they get proper inference)
+- Delete 9 adapter files and their registrations
+- `AIProvider` gains generic `S extends z.ZodSchema` parameter
+- `AdapterFactory<S>` replaces untyped function signature
+- `ProviderRegistry.register<S>()` constrains factory to match provider schema
+- 5 retained adapters: remove `as any` from registration and config consumption
+- 5 retained adapters: verify config schemas include streaming, timeout, retry options
 
 ### Files
 
 | File | Action |
 |------|--------|
-| `packages/core/src/provider/types.ts` | Add generic to AIProvider, AdapterFactory |
+| `packages/core/src/provider/types.ts` | Add generics to AIProvider, AdapterFactory |
 | `packages/core/src/provider/registry.ts` | Generic register, createAdapter |
-| `packages/core/src/provider/adapters/index.ts` | Remove all `as any` |
-| `packages/core/src/provider/adapters/*.adapter.ts` | Remove config type casts |
+| `packages/core/src/provider/adapters/index.ts` | Remove 9 adapter registrations |
+| `packages/core/src/provider/adapters/openai.adapter.ts` | Remove `as any`, verify capability coverage |
+| `packages/core/src/provider/adapters/deepseek.adapter.ts` | Remove `as any`, verify capability coverage |
+| `packages/core/src/provider/adapters/replicate.adapter.ts` | Remove `as any`, verify capability coverage |
+| `packages/core/src/provider/adapters/fal.adapter.ts` | Remove `as any`, verify capability coverage |
+| `packages/core/src/provider/adapters/comfyui.adapter.ts` | Remove `as any`, verify capability coverage |
+| Delete 9 adapter files | anthropic, custom, ollama, localtts, tongyi, zhipu, kimi, qianfan, minimax |
 
 ### Risks
 
-- Zod `z.infer<>` may widen on complex schemas (refinements, transforms). If so, use explicit config type alias per provider. Unlikely given current flat object schemas.
+- Zod `z.infer<>` may widen on complex schemas (refinements, transforms). Unlikely given current flat object schemas.
+- Deleted adapters can be restored from git history if needed. Note in CHANGELOG.
+
+---
 
 ## Phase 2: Shared HTTP Client
 
-**Current state:** Every adapter implements its own `fetch()` → status check → JSON parse → error handling. ~40 duplicated lines per adapter, ~560 lines total across 14 adapters.
+**Current state:** Each adapter implements its own `fetch()` → status check → JSON parse → error handling. ~200 duplicated lines across 5 adapters.
 
 **Target:** Single `ProviderHttpClient` with composable middleware.
 
@@ -78,12 +190,12 @@ class ProviderHttpClient {
   // Streaming for LLM providers (SSE / chunked transfer)
   async stream<T>(path: string, body: unknown, onChunk: (chunk: T) => void): Promise<void>
 
-  // File upload for img2img, etc.
+  // File upload for img2img, img2video scenarios
   async upload(path: string, formData: FormData): Promise<unknown>
 }
 ```
 
-Every adapter gets a `client` instance. The OpenAI adapter becomes:
+Every adapter gets a `client` instance:
 
 ```ts
 const client = new ProviderHttpClient({
@@ -104,15 +216,22 @@ const data = await client.post<{ choices: [...] }>("/chat/completions", {
 | `packages/core/src/provider/http/client.ts` | New: ProviderHttpClient |
 | `packages/core/src/provider/http/types.ts` | New: request/response types |
 | `packages/core/src/provider/http/index.ts` | New: barrel export |
-| `packages/core/src/provider/adapters/*.adapter.ts` | Replace raw fetch with client |
+| `packages/core/src/provider/adapters/openai.adapter.ts` | Replace raw fetch with client |
+| `packages/core/src/provider/adapters/deepseek.adapter.ts` | Replace raw fetch with client |
+| `packages/core/src/provider/adapters/replicate.adapter.ts` | Replace raw fetch with client |
+| `packages/core/src/provider/adapters/fal.adapter.ts` | Replace raw fetch with client |
+| `packages/core/src/provider/adapters/comfyui.adapter.ts` | ComfyUI is special (local HTTP) but still benefits from client |
 
 ### Risks
 
-- Streaming (SSE) is provider-specific. The client provides building blocks but adapters still handle their own parsing of stream events. Fine for now.
+- Streaming (SSE) is provider-specific. The client provides `stream()` building blocks but adapters still parse their own stream events. Acceptable for now.
+- ComfyUI is self-hosted, baseUrl points to user's own instance. HTTP client must support this (no preset baseUrl, user-configured).
+
+---
 
 ## Phase 3: Unified Error Handling
 
-**Current state:** OpenAI adapter `throw Error(...)`, Replicate adapter returns `{ status: "failed", error: "..." }`, Custom adapter mixes both. Caller cannot predict behavior.
+**Current state:** OpenAI adapter `throw Error(...)`, Replicate adapter returns `{ status: "failed", error: "..." }`, Custom adapter mixes both. Callers cannot predict behavior.
 
 **Target:** All adapters return `Result<T>`. Error classification at the HTTP layer.
 
@@ -140,7 +259,7 @@ generateImage(input): Promise<GenerationResult>
 generateImage(input): Promise<Result<GenerationResult>>
 ```
 
-### Error classification logic (in ProviderHttpClient)
+### Error Classification (in ProviderHttpClient)
 
 | HTTP Status | Code | Retryable |
 |-------------|------|-----------|
@@ -156,73 +275,171 @@ generateImage(input): Promise<Result<GenerationResult>>
 |------|--------|
 | `packages/core/src/provider/errors.ts` | New: ProviderError, Result type |
 | `packages/core/src/provider/http/client.ts` | Add error classification |
-| `packages/core/src/provider/types.ts` | Update capability interfaces to Result<T> |
+| `packages/core/src/provider/types.ts` | Update capability interfaces to Result\<T\> |
 | `packages/core/src/provider/adapters/*.adapter.ts` | Return Result, stop throwing |
 | `apps/web/src/server/api/routers/provider.ts` | Handle Result in API layer |
 
-## Phase 4: State Management Refactor
+---
 
-**Current state:** Module-level `let nodeCounter = 0` in editor-store.ts. Four Zustand stores without middleware. Cross-store coupling via `useXStore.getState()`.
+## Phase 4: Pipeline Engine
 
-### Changes
+**New module.** This is the architectural core of v2 — a new `pipeline` module in `packages/core` implementing the video creation engine.
 
-- `nodeCounter` moved into `useEditorStore` internal state
-- All stores: add `devtools()` middleware (dev only) and `persist()` where applicable
-- `useWorkflowStore`: persist to localStorage for draft recovery
-- Cross-store coordination: `useEditorStore.addNode()` calls `useWorkflowStore.getState().setIsDirty(true)` — make this explicit via an `onGraphChange` callback pattern or a lightweight event bus
-- Add `reset()` and `hydrate()` to editor-store for project switching
+**Target:** Pure TypeScript pipeline engine, no dependency on Next.js, React, or any UI framework. Independently testable, CLI-callable, consumable by the web UI.
+
+### Core Abstractions
+
+```ts
+// Pipeline step — each step has explicit input/output types
+interface PipelineStep<TInput, TOutput> {
+  name: string
+  execute(input: TInput, ctx: PipelineContext): Promise<Result<TOutput>>
+}
+
+// Pipeline context — shared state and services across steps
+interface PipelineContext {
+  providers: ProviderRegistry
+  store: PipelineStore          // cross-step data passing
+  onProgress: (step: string, pct: number) => void
+  signal?: AbortSignal
+}
+
+// 4 core steps
+class ScriptStep implements PipelineStep<ScriptInput, Script> { ... }
+class StoryboardStep implements PipelineStep<Script, Storyboard> { ... }
+class ShotStep implements PipelineStep<Storyboard, VideoClip[]> { ... }
+class ComposeStep implements PipelineStep<VideoClip[], FinalVideo> { ... }
+
+// Pipeline orchestrator
+class VideoPipeline {
+  constructor(steps: PipelineStep<any, any>[])
+  async run(input: ScriptInput): Promise<Result<FinalVideo>>
+}
+```
+
+### Data Model
+
+```ts
+interface ScriptInput {
+  prompt: string                    // "A cat chasing a laser pointer in a space station"
+  style?: string                    // "Cyberpunk aesthetic"
+  shotCount?: number                // Target shot count, default 5
+  language?: "zh" | "en"            // Script language
+}
+
+interface Script {
+  title: string
+  lines: ScriptLine[]               // Each line = one narration + visual description
+}
+
+interface ScriptLine {
+  narration: string                 // Narration text
+  visualDescription: string          // Visual description (for text-to-image models)
+  durationMs: number                 // Estimated duration
+}
+
+interface Storyboard {
+  frames: StoryboardFrame[]         // Each frame = one image
+}
+
+interface StoryboardFrame {
+  line: ScriptLine
+  imageUrl: string
+  prompt: string                    // Prompt used to generate this image
+  modelId: string                   // Which model was used
+}
+
+interface VideoClip {
+  frame: StoryboardFrame
+  videoUrl: string
+  durationMs: number
+  modelId: string
+}
+
+interface FinalVideo {
+  url: string
+  durationMs: number
+  format: "mp4"
+  subtitles?: string                // SRT subtitle content
+}
+```
 
 ### Files
 
 | File | Action |
 |------|--------|
-| `apps/web/src/stores/editor-store.ts` | Remove nodeCounter module var; add middleware |
+| `packages/core/src/pipeline/types.ts` | New: step interfaces + data model |
+| `packages/core/src/pipeline/steps/script.step.ts` | New: ScriptStep |
+| `packages/core/src/pipeline/steps/storyboard.step.ts` | New: StoryboardStep |
+| `packages/core/src/pipeline/steps/shot.step.ts` | New: ShotStep |
+| `packages/core/src/pipeline/steps/compose.step.ts` | New: ComposeStep |
+| `packages/core/src/pipeline/pipeline.ts` | New: VideoPipeline orchestrator |
+| `packages/core/src/pipeline/index.ts` | New: barrel export |
+
+### Risks
+
+- Video composition (ComposeStep) requires ffmpeg — need to decide client-side (ffmpeg.wasm) vs server-side (Node.js worker). v1 can output clip list with ComposeStep marked WIP.
+- Character consistency across storyboard frames is out of v1 scope. Style consistency enforced at the prompt level.
+
+---
+
+## Phase 5: Pipeline State Management
+
+**Current state:** Module-level `let nodeCounter = 0` in editor-store.ts. Four Zustand stores without middleware. Cross-store coupling via `useXStore.getState()`.
+
+**Target:** Pipeline-driven state — stores reflect pipeline execution state rather than managing UI minutiae.
+
+### Changes
+
+- New `usePipelineStore`: manages pipeline execution state (current step, progress, output)
+- `useEditorStore`: nodeCounter moved into internal state; nodes correspond to pipeline steps
+- `useWorkflowStore`: persist pipeline config to localStorage for draft recovery
+- Remove all module-level globals
+- All stores: add `devtools()` middleware (dev only)
+- Cross-store coordination: explicit callback pattern instead of `getState()` coupling
+
+### Files
+
+| File | Action |
+|------|--------|
+| `apps/web/src/stores/pipeline-store.ts` | New: pipeline execution state |
+| `apps/web/src/stores/editor-store.ts` | Remove nodeCounter module var; add middleware; link to pipeline steps |
 | `apps/web/src/stores/workflow-store.ts` | Add persist middleware |
 | `apps/web/src/stores/provider-store.ts` | Add devtools middleware |
 | `apps/web/src/stores/ui-store.ts` | Add devtools middleware |
 
-## Phase 5: Testing Infrastructure
+---
 
-**Current state:** Zero tests.
+## Phase 6: Testing + CI/CD + Cleanup
 
-### Test categories
+**Current state:** Zero tests, no CI.
 
-**Unit (Vitest)**
+### Testing
 
-| Target | What to test |
+**Unit Tests (Vitest)**
+
+| Target | What to Test |
 |--------|-------------|
-| `ProviderRegistry` | register duplicate rejection, createAdapter missing factory, listByCapability filter |
-| `ProviderHttpClient` | request/response, error classification by status, timeout |
+| `ProviderRegistry` | Duplicate registration rejection, createAdapter with missing factory, listByCapability filter |
+| `ProviderHttpClient` | Request/response, error classification by status, timeout |
 | `Result<T>` helpers | ok/error discrimination |
-| `WorkflowValidator` | valid graph, cycle detection, missing connections |
+| `PipelineEngine` | Step orchestration, context passing, abort handling, empty input edge cases |
 
-**Adapter contract tests**
+**Adapter Contract Tests**
 
-| Target | What to test |
+| Target | What to Test |
 |--------|-------------|
-| Each adapter | Config schema validation, URL construction, request body shape (mock HTTP) |
+| 5 core adapters | Config schema validation, URL construction, request body shape (mock HTTP) |
+| Capability matrix | Which capabilities each adapter declares, correct registration |
 
-**Integration (Vitest + test DB)**
+**Integration Tests (Vitest + test DB)**
 
-| Target | What to test |
+| Target | What to Test |
 |--------|-------------|
-| tRPC provider router | Create/read/update/delete config flow |
-| tRPC project router | CRUD with auth |
+| tRPC provider router | CRUD flow for provider configs |
+| Pipeline API | End-to-end script→storyboard→shot (mock model calls) |
 
-### Files
-
-| File | Action |
-|------|--------|
-| `packages/core/src/provider/__tests__/registry.test.ts` | New |
-| `packages/core/src/provider/http/__tests__/client.test.ts` | New |
-| `packages/core/src/provider/adapters/__tests__/openai.adapter.test.ts` | New |
-| `packages/core/src/workflow/__tests__/validate.test.ts` | New |
-| `apps/web/src/server/api/routers/__tests__/provider.test.ts` | New |
-| Root `vitest.config.ts` / `vitest.workspace.ts` | New |
-
-## Phase 6: Engineering Infrastructure
-
-### CI/CD (GitHub Actions)
+### CI/CD
 
 ```yaml
 # .github/workflows/ci.yml
@@ -234,58 +451,31 @@ jobs:
   test: pnpm run test
 ```
 
-### Pre-commit (lint-staged)
-
-Format + lint on staged files. No typecheck in pre-commit (too slow). CI catches type errors.
-
-### Logging
-
-Minimal structured logger:
-
-```ts
-// packages/core/src/logger.ts
-type LogLevel = "debug" | "info" | "warn" | "error"
-
-interface Logger {
-  debug(msg: string, meta?: Record<string, unknown>): void
-  info(msg: string, meta?: Record<string, unknown>): void
-  warn(msg: string, meta?: Record<string, unknown>): void
-  error(msg: string, meta?: Record<string, unknown>): void
-}
-```
-
-Default implementation: `console`-based. Later: pluggable transport (pino, winston, etc.).
-
 ### Cleanup
 
 - Delete `apps/web/src/middleware.ts.bak`
+- Delete 9 non-core adapter files
 - Verify `.gitignore` covers `.superpowers/`, `.claude/settings.json`
 
 ### Files
 
 | File | Action |
 |------|--------|
+| `packages/core/src/provider/__tests__/registry.test.ts` | New |
+| `packages/core/src/provider/http/__tests__/client.test.ts` | New |
+| `packages/core/src/provider/adapters/__tests__/` | New: 5 adapter contract tests |
+| `packages/core/src/pipeline/__tests__/pipeline.test.ts` | New: pipeline engine tests |
+| `apps/web/src/server/api/routers/__tests__/provider.test.ts` | New |
+| Root `vitest.workspace.ts` | New |
 | `.github/workflows/ci.yml` | New |
-| `.lintstagedrc.js` / `lint-staged.config.js` | New |
-| `packages/core/src/logger.ts` | New |
+| `.lintstagedrc.js` | New |
 | `apps/web/src/middleware.ts.bak` | Delete |
-
-## Execution Order
-
-```
-Phase 1 (type safety) ──→ Phase 2 (HTTP client) ──→ Phase 3 (error handling)
-                                                          │
-Phase 4 (state mgmt) ←────────────────────────────────────┘ (independent after Phase 1)
-Phase 5 (testing)    ←── runs in parallel with Phase 4
-Phase 6 (CI/infra)   ←── runs in parallel with Phase 5
-```
-
-Phases 1→2→3 are sequential (each builds on the prior). Phases 4, 5, 6 can start after Phase 1 and run in parallel.
 
 ## Out of Scope
 
-- Feature parity with LibTV (new node types, ComfyUI integration, model marketplace)
+- LibTV feature parity (character consistency, lighting control, model marketplace, team collaboration)
 - UI/UX redesign to match liblib.tv aesthetics
 - Database schema changes
 - Authentication system changes
-- Any runtime behavior changes beyond return types (Result<T>)
+- Video composition implementation (ComposeStep scaffold in place, ffmpeg integration in follow-up)
+- Community-contributed adapters (Anthropic, Ollama, etc. — restored by community as needed)

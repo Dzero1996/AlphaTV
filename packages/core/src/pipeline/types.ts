@@ -54,11 +54,44 @@ export interface VideoClip {
   modelId: string;
 }
 
+export interface AudioTrack {
+  url: string;
+  volume: number;
+  startMs: number;
+  loop: boolean;
+  label: "bgm" | "voiceover" | "sfx";
+}
+
+export interface SubtitleConfig {
+  fontSize: number;
+  fontColor: string;
+  position: "bottom" | "top";
+  burnToVideo: boolean;
+}
+
+export interface TransitionConfig {
+  type: "none" | "fade" | "crossfade";
+  durationMs: number;
+}
+
+export interface CompositionRecipe {
+  outputFormat: "mp4";
+  width: number;
+  height: number;
+  fps: number;
+  clips: VideoClip[];
+  transitions: TransitionConfig[];
+  audioTracks: AudioTrack[];
+  subtitleConfig: SubtitleConfig;
+  subtitleSrt: string;
+}
+
 export interface FinalVideo {
   url: string;
   durationMs: number;
   format: "mp4";
   subtitles?: string;
+  recipe: CompositionRecipe;
 }
 
 export type StepStatus = "pending" | "running" | "completed" | "failed";
