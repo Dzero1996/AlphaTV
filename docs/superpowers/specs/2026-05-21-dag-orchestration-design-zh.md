@@ -3,7 +3,7 @@
 生成方式：/office-hours 工作流
 日期：2026-05-21
 分支：main
-状态：DRAFT
+状态：APPROVED
 模式：Builder
 替代：Administrator-main-design-20260521-104450.md（产品理解错误，已作废）
 
