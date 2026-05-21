@@ -4,11 +4,15 @@ import { createDeepSeekAdapter, deepseekProvider } from "./deepseek.adapter";
 import { createReplicateAdapter, replicateProvider } from "./replicate.adapter";
 import { createFalAdapter, falProvider } from "./fal.adapter";
 import { createComfyUIAdapter, comfyUIProvider } from "./comfyui.adapter";
+import { createMiniMaxAdapter, minimaxProvider } from "./minimax.adapter";
+import { createKimiAdapter, kimiProvider } from "./kimi.adapter";
 
-// Register 5 core adapters
 // LLM
 providerRegistry.register(openAIProvider, createOpenAIAdapter);
 providerRegistry.register(deepseekProvider, createDeepSeekAdapter);
+providerRegistry.register(kimiProvider, createKimiAdapter);
+// LLM + TTS
+providerRegistry.register(minimaxProvider, createMiniMaxAdapter);
 // Text-to-Image + Image-to-Video
 providerRegistry.register(replicateProvider, createReplicateAdapter);
 providerRegistry.register(falProvider, createFalAdapter);
@@ -18,6 +22,8 @@ providerRegistry.register(comfyUIProvider, createComfyUIAdapter);
 export {
   openAIProvider,
   deepseekProvider,
+  kimiProvider,
+  minimaxProvider,
   replicateProvider,
   falProvider,
   comfyUIProvider,
@@ -26,6 +32,8 @@ export {
 export {
   createOpenAIAdapter,
   createDeepSeekAdapter,
+  createKimiAdapter,
+  createMiniMaxAdapter,
   createReplicateAdapter,
   createFalAdapter,
   createComfyUIAdapter,
