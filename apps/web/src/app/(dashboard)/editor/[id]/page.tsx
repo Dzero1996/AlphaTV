@@ -19,7 +19,8 @@ import {
 import "@xyflow/react/dist/style.css";
 
 import { trpc } from "@/lib/trpc";
-import { useEditorStore, useWorkflowStore, useProviderStore, useUIStore } from "@/stores";
+import { useEditorStore, useWorkflowStore, useProviderStore, useUIStore, useGraphStore } from "@/stores";
+import { nodeResultsToReactFlowData } from "@/lib/conversion";
 import { NODE_TYPES, NodePalette, NodeConfigPanel, EditorControls } from "@/components/editor";
 import { Button, Skeleton } from "@/components/ui";
 import { Play, Save, ArrowLeft, PanelLeftOpen, PanelLeftClose } from "lucide-react";
@@ -67,6 +68,8 @@ export default function EditorPage() {
   const { sidebarOpen, toggleSidebar, nodePanelOpen, openNodePanel } =
     useUIStore();
 
+  const { results } = useGraphStore();
+
   const [rfNodes, setRfNodes, onNodesChange] = useNodesState<Node>([]);
   const [rfEdges, setRfEdges, onEdgesChange] = useEdgesState<Edge>([]);
 
@@ -109,6 +112,21 @@ export default function EditorPage() {
   useEffect(() => {
     setStoreEdges(rfEdges as any);
   }, [rfEdges, setStoreEdges]);
+
+  useEffect(() => {
+    if (results) {
+      const dataMap = nodeResultsToReactFlowData(results);
+      setRfNodes((nodes) =>
+        nodes.map((node) => {
+          const resultData = dataMap[node.id];
+          if (resultData) {
+            return { ...node, data: { ...node.data, ...resultData } };
+          }
+          return node;
+        }),
+      );
+    }
+  }, [results, setRfNodes]);
 
   const onConnect: OnConnect = useCallback(
     (connection: Connection) => {
