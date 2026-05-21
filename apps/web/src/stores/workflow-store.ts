@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { devtools, persist } from "zustand/middleware";
 import type { ExecutionProgress, NodeResult } from "@alphatv/core";
 
 interface WorkflowState {
@@ -17,42 +18,50 @@ interface WorkflowState {
   reset: () => void;
 }
 
-export const useWorkflowStore = create<WorkflowState>((set) => ({
-  workflowId: null,
-  workflowName: "Untitled Workflow",
-  execution: null,
-  isRunning: false,
-  isDirty: false,
+export const useWorkflowStore = create<WorkflowState>()(
+  devtools(
+    persist(
+      (set) => ({
+        workflowId: null,
+        workflowName: "Untitled Workflow",
+        execution: null,
+        isRunning: false,
+        isDirty: false,
 
-  setWorkflowId: (id) => set({ workflowId: id }),
-  setWorkflowName: (name) => set({ workflowName: name }),
-  setExecution: (execution) => set({ execution }),
-  updateNodeResult: (nodeId, result) =>
-    set((s) => {
-      if (!s.execution) return { execution: null };
-      const existing = s.execution.nodeResults[nodeId] ?? {
-        nodeId,
-        status: "pending" as const,
-        progress: 0,
-      };
-      return {
-        execution: {
-          ...s.execution,
-          nodeResults: {
-            ...s.execution.nodeResults,
-            [nodeId]: { ...existing, ...result } as NodeResult,
-          },
-        },
-      };
-    }),
-  setIsRunning: (running) => set({ isRunning: running }),
-  setIsDirty: (dirty) => set({ isDirty: dirty }),
-  reset: () =>
-    set({
-      workflowId: null,
-      workflowName: "Untitled Workflow",
-      execution: null,
-      isRunning: false,
-      isDirty: false,
-    }),
-}));
+        setWorkflowId: (id) => set({ workflowId: id }, false, "setWorkflowId"),
+        setWorkflowName: (name) => set({ workflowName: name }, false, "setWorkflowName"),
+        setExecution: (execution) => set({ execution }, false, "setExecution"),
+        updateNodeResult: (nodeId, result) =>
+          set((s) => {
+            if (!s.execution) return { execution: null };
+            const existing = s.execution.nodeResults[nodeId] ?? {
+              nodeId,
+              status: "pending" as const,
+              progress: 0,
+            };
+            return {
+              execution: {
+                ...s.execution,
+                nodeResults: {
+                  ...s.execution.nodeResults,
+                  [nodeId]: { ...existing, ...result } as NodeResult,
+                },
+              },
+            };
+          }, false, "updateNodeResult"),
+        setIsRunning: (running) => set({ isRunning: running }, false, "setIsRunning"),
+        setIsDirty: (dirty) => set({ isDirty: dirty }, false, "setIsDirty"),
+        reset: () =>
+          set({
+            workflowId: null,
+            workflowName: "Untitled Workflow",
+            execution: null,
+            isRunning: false,
+            isDirty: false,
+          }, false, "reset"),
+      }),
+      { name: "workflow-store" }
+    ),
+    { name: "workflow-store" }
+  )
+);

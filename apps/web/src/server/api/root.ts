@@ -5,6 +5,7 @@ import { executionRouter } from "./routers/execution";
 import { providerRouter } from "./routers/provider";
 import { assetRouter } from "./routers/asset";
 import { userRouter } from "./routers/user";
+import { graphRouter } from "./routers/graph";
 
 export const appRouter = router({
   project: projectRouter,
@@ -13,6 +14,7 @@ export const appRouter = router({
   provider: providerRouter,
   asset: assetRouter,
   user: userRouter,
+  graph: graphRouter,
 });
 
 export type AppRouter = typeof appRouter;

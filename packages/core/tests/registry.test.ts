@@ -66,8 +66,12 @@ describe("provider registry", () => {
     expect(all.length).toBe(8);
     const ids = all.map((p) => p.id);
     expect(ids).toContain("openai");
-    expect(ids).toContain("local-tts");
-    expect(ids).toContain("ollama");
+    expect(ids).toContain("deepseek");
+    expect(ids).toContain("minimax");
+    expect(ids).toContain("kimi");
+    expect(ids).toContain("doubao");
+    expect(ids).toContain("replicate");
+    expect(ids).toContain("fal");
     expect(ids).toContain("comfyui");
   });
 

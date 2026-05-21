@@ -133,7 +133,12 @@
       "zoomOut": "缩小",
       "fitView": "适应画布",
       "interactive": "可交互",
-      "nonInteractive": "不可交互"
+      "nonInteractive": "不可交互",
+      "run": "运行",
+      "running": "运行中",
+      "dispatched": "已派发执行",
+      "executeSuccess": "图执行成功",
+      "executeError": "图执行失败"
     },
     "status": {
       "pending": "等待中",

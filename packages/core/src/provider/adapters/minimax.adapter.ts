@@ -10,116 +10,147 @@ import {
   TextToSpeechCapability,
   TextToSpeechInput,
 } from "../types";
+import { ProviderError, type Result } from "../errors";
 import { z } from "zod";
+import { ProviderHttpClient } from "../http";
 
 export const minimaxProvider: AIProvider = {
   id: "minimax",
   name: "MiniMax",
-  description: "MiniMax 海螺 AI — 大语言模型、语音合成、视频生成",
+  description: "MiniMax 海螺AI — 大语言模型 + 语音合成 (TTS)",
   category: "multimodal",
   capabilities: [Capability.LLM, Capability.TextToSpeech],
   configSchema: z.object({
     apiKey: z.string().min(1),
     groupId: z.string().optional(),
+    baseUrl: z.string().url().optional(),
+    ttsBaseUrl: z.string().url().optional(),
   }),
   configFields: [
-    { key: "apiKey", label: "API Key", type: "password", placeholder: "填写你的 MiniMax API Key", required: true, help: "从 platform.minimaxi.com 获取" },
-    { key: "groupId", label: "Group ID", type: "string", placeholder: "可选，从 MiniMax 控制台获取", help: "部分 API 需要 Group ID" },
+    { key: "apiKey", label: "API Key", type: "password", placeholder: "eyJ...", required: true, help: "从 minimax.com 获取" },
+    { key: "groupId", label: "Group ID", type: "string", placeholder: "您的 Group ID", help: "MiniMax 账户 Group ID，部分 API 需要" },
+    { key: "baseUrl", label: "LLM Base URL", type: "string", placeholder: "https://api.minimax.chat/v1", help: "LLM API 地址" },
+    { key: "ttsBaseUrl", label: "TTS Base URL", type: "string", placeholder: "https://api.minimax.chat/v1", help: "TTS API 地址" },
   ],
 };
 
 type MiniMaxConfig = z.infer<typeof minimaxProvider.configSchema>;
 
+type ChatResponse = {
+  choices: Array<{ message: { content: string } }>;
+};
+
+type TTSResponse = {
+  data?: { audio: string };
+  audio?: string;
+  base_resp?: { status_code: number; status_msg: string };
+};
+
 export function createMiniMaxAdapter(config: MiniMaxConfig): ProviderAdapter {
-  const baseUrl = "https://api.minimax.chat/v1";
+  const llmBaseUrl = config.baseUrl ?? "https://api.minimax.chat/v1";
+  const ttsBaseUrl = config.ttsBaseUrl ?? "https://api.minimax.chat/v1";
+
+  const llmClient = new ProviderHttpClient({
+    baseUrl: llmBaseUrl,
+    headers: {
+      Authorization: `Bearer ${config.apiKey}`,
+      ...(config.groupId ? { "X-Minimax-Group-Id": config.groupId } : {}),
+    },
+    providerId: "minimax",
+  });
+
+  const ttsClient = new ProviderHttpClient({
+    baseUrl: ttsBaseUrl,
+    headers: {
+      Authorization: `Bearer ${config.apiKey}`,
+      ...(config.groupId ? { "X-Minimax-Group-Id": config.groupId } : {}),
+    },
+    providerId: "minimax",
+  });
 
   const llm: LLMCapability = {
     capability: Capability.LLM,
-    async complete(input: LLMInput): Promise<string> {
-      const response = await fetch(`${baseUrl}/text/chatcompletion_v2`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${config.apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: input.model ?? "MiniMax-Text-01",
-          messages: [
-            ...(input.systemPrompt
-              ? [{ role: "system", content: input.systemPrompt }]
-              : []),
-            { role: "user", content: input.prompt },
-          ],
-          max_tokens: input.maxTokens ?? 4096,
-          temperature: input.temperature ?? 0.7,
-        }),
+    async complete(input: LLMInput) {
+      const result = await llmClient.postResult<ChatResponse>("/text/chatcompletion_v2", {
+        model: input.model ?? "MiniMax-Text-01",
+        messages: [
+          ...(input.systemPrompt ? [{ role: "system", content: input.systemPrompt }] : []),
+          { role: "user", content: input.prompt },
+        ],
+        max_tokens: input.maxTokens ?? 4096,
+        temperature: input.temperature ?? 0.7,
       });
-
-      if (!response.ok) {
-        throw new Error(`MiniMax LLM error: ${await response.text()}`);
-      }
-
-      const data = (await response.json()) as {
-        choices: Array<{ message: { content: string } }>;
-      };
-      return data.choices[0]?.message.content ?? "";
+      if (!result.ok) return result;
+      return { ok: true, data: result.data.choices[0]?.message.content ?? "" };
     },
 
-    async completeStructured<T>(input: LLMStructuredInput): Promise<T> {
+    async completeStructured<T>(input: LLMStructuredInput) {
       const result = await this.complete({
-        prompt: `${input.prompt}\n\nYou must respond with valid JSON only.`,
+        prompt: `${input.prompt}\n\nYou must respond with valid JSON only, no markdown code blocks.`,
         systemPrompt: input.systemPrompt,
         model: input.model,
         maxTokens: input.maxTokens,
-        temperature: input.temperature ?? 0.3,
+        temperature: input.temperature ?? 0.1,
       });
 
-      const cleaned = result.replace(/```json\n?|\n?```/g, "").trim();
-      return input.schema.parse(JSON.parse(cleaned)) as T;
+      if (!result.ok) return result;
+
+      try {
+        const cleaned = result.data.replace(/```json\n?|\n?```/g, "").trim();
+        const parsed = JSON.parse(cleaned);
+        return { ok: true, data: input.schema.parse(parsed) as T };
+      } catch (err) {
+        return {
+          ok: false,
+          error: new ProviderError(
+            err instanceof Error ? err.message : String(err),
+            { code: "VALIDATION", providerId: "minimax" }
+          ),
+        };
+      }
     },
   };
 
   const textToSpeech: TextToSpeechCapability = {
     capability: Capability.TextToSpeech,
-    async generateSpeech(input: TextToSpeechInput): Promise<GenerationResult> {
-      const response = await fetch(`${baseUrl}/t2a_v2`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${config.apiKey}`,
-          "Content-Type": "application/json",
+    async generateSpeech(input: TextToSpeechInput) {
+      const result = await ttsClient.postResult<TTSResponse>("/t2a_v2", {
+        model: input.model ?? "speech-02",
+        text: input.text,
+        stream: false,
+        voice_setting: {
+          voice_id: input.voice ?? "male-qn-qingse",
+          speed: input.speed ?? 1.0,
+          vol: 1.0,
+          pitch: 0,
         },
-        body: JSON.stringify({
-          model: input.model ?? "speech-01-turbo",
-          text: input.text,
-          stream: false,
-          voice_setting: {
-            voice_id: input.voice ?? "female-qingxin",
-            speed: input.speed ?? 1.0,
-            vol: 1.0,
-          },
-        }),
+        audio_setting: {
+          sample_rate: 32000,
+          bitrate: 128000,
+          format: "mp3",
+          channel: 1,
+        },
+        ...(input.options ?? {}),
       });
+      if (!result.ok) return result;
 
-      if (!response.ok) {
+      const audioData = result.data.data?.audio ?? result.data.audio;
+      if (!audioData) {
         return {
-          id: crypto.randomUUID(),
-          status: "failed",
-          error: `MiniMax TTS error: ${await response.text()}`,
+          ok: false,
+          error: new ProviderError(
+            `TTS response missing audio data: ${JSON.stringify(result.data)}`,
+            { code: "PROVIDER", providerId: "minimax" }
+          ),
         };
       }
 
-      const data = (await response.json()) as {
-        audio_file?: string;
-        extra_info?: { audio_length?: number };
-      };
-
       return {
-        id: crypto.randomUUID(),
-        status: "completed",
-        outputUrls: data.audio_file ? [data.audio_file] : undefined,
-        metadata: {
-          audioLength: data.extra_info?.audio_length,
-          format: "mp3",
+        ok: true,
+        data: {
+          id: crypto.randomUUID(),
+          status: "completed" as const,
+          outputUrls: [audioData],
         },
       };
     },

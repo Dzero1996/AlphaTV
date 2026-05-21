@@ -6,6 +6,7 @@ node_modules/
 dist/
 .next/
 *.tsbuildinfo
+.turbo/cache/
 
 # Environment
 .env
@@ -36,3 +37,6 @@ docker/data/
 
 # Superpowers brainstorming artifacts
 .superpowers/
+
+# Claude local settings
+.claude/settings.json

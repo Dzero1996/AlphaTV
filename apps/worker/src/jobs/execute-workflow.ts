@@ -5,7 +5,13 @@ import {
   NodeType,
   getTopologicalOrder,
   type WorkflowGraph,
+  type VideoClip,
+  type CompositionRecipe,
+  type TransitionConfig,
+  type SubtitleConfig,
 } from "@alphatv/core";
+import { composeJob } from "./compose-job";
+import path from "path";
 
 export interface ExecuteWorkflowJobData {
   executionId: string;
@@ -26,7 +32,7 @@ export async function executeWorkflowJob(
     });
     if (!workflow) throw new Error(`Workflow ${workflowId} not found`);
 
-    const graph = workflow.graphData as WorkflowGraph;
+    const graph = workflow.graphData as unknown as WorkflowGraph;
     const orderedNodes = getTopologicalOrder(graph);
 
     // Build adjacency: for each node, which nodes feed into it
@@ -65,18 +71,81 @@ export async function executeWorkflowJob(
       let outputUrls: string[] = [];
 
       if (nodeType === NodeType.Compose) {
-        // Collect all upstream image/video URLs for composition
-        const inputUrls: string[] = [];
+        const clips: VideoClip[] = [];
         for (const upstreamId of upstreamIds) {
           const out = nodeOutputs.get(upstreamId);
           if (out && typeof out === "object" && out !== null) {
             const urls = (out as Record<string, unknown>).outputUrls as string[] | undefined;
-            if (urls) inputUrls.push(...urls);
+            const duration = (out as Record<string, unknown>).durationMs as number | undefined;
+            if (urls) {
+              for (const url of urls) {
+                clips.push({
+                  frame: {
+                    line: { narration: "", visualDescription: "", durationMs: duration ?? 3000 },
+                    imageUrl: "",
+                    prompt: "",
+                    modelId: "",
+                  },
+                  videoUrl: url,
+                  durationMs: duration ?? 3000,
+                  modelId: "",
+                });
+              }
+            }
           }
         }
 
-        outputData = { composed: true, inputUrls };
-        outputUrls = inputUrls; // Compose node passes through URLs
+        if (clips.length > 0) {
+          const transitions: TransitionConfig[] = [];
+          const transType = (config.transitionType as string) ?? "none";
+          if (transType !== "none") {
+            for (let i = 0; i < clips.length - 1; i++) {
+              transitions.push({
+                type: transType as TransitionConfig["type"],
+                durationMs: (config.transitionDurationMs as number) ?? 500,
+              });
+            }
+          }
+
+          const subtitleConfig: SubtitleConfig = {
+            fontSize: (config.subtitleFontSize as number) ?? 24,
+            fontColor: (config.subtitleFontColor as string) ?? "white",
+            position: ((config.subtitlePosition as string) ?? "bottom") as "bottom" | "top",
+            burnToVideo: (config.burnSubtitles as boolean) ?? true,
+          };
+
+          const recipe: CompositionRecipe = {
+            outputFormat: "mp4",
+            width: (config.outputWidth as number) ?? 1920,
+            height: (config.outputHeight as number) ?? 1080,
+            fps: (config.fps as number) ?? 30,
+            clips,
+            transitions,
+            audioTracks: [],
+            subtitleConfig,
+            subtitleSrt: "",
+          };
+
+          const storageDir =
+            process.env.STORAGE_DIR ??
+            path.join(process.cwd(), "..", "..", "storage");
+          const downloadDir = `${storageDir}/${executionId}/${node.id}`;
+
+          const composeResult = await composeJob({
+            executionId,
+            nodeId: node.id,
+            recipe,
+            downloadDir,
+          });
+
+          outputData = { composed: true, recipe };
+          outputUrls = composeResult.success
+            ? [composeResult.outputPath!]
+            : [];
+        } else {
+          outputData = { composed: false, error: "No upstream clips" };
+          outputUrls = [];
+        }
       } else if (nodeType === NodeType.Script || nodeType === NodeType.Storyboard) {
         // LLM-based nodes
         if (!providerConfigId) {

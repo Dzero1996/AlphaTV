@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { devtools } from "zustand/middleware";
 import type { AIProvider, Capability } from "@alphatv/core";
 
 interface UserProviderConfig {
@@ -22,33 +23,38 @@ interface ProviderState {
   getProvidersByCapability: (capability: Capability) => AIProvider[];
 }
 
-export const useProviderStore = create<ProviderState>((set, get) => ({
-  builtInProviders: [],
-  userConfigs: [],
-  loading: false,
+export const useProviderStore = create<ProviderState>()(
+  devtools(
+    (set, get) => ({
+      builtInProviders: [],
+      userConfigs: [],
+      loading: false,
 
-  setBuiltInProviders: (providers) => set({ builtInProviders: providers }),
-  setUserConfigs: (configs) => set({ userConfigs: configs }),
+      setBuiltInProviders: (providers) => set({ builtInProviders: providers }, false, "setBuiltInProviders"),
+      setUserConfigs: (configs) => set({ userConfigs: configs }, false, "setUserConfigs"),
 
-  addUserConfig: (config) =>
-    set((s) => ({ userConfigs: [...s.userConfigs, config] })),
+      addUserConfig: (config) =>
+        set((s) => ({ userConfigs: [...s.userConfigs, config] }), false, "addUserConfig"),
 
-  updateUserConfig: (id, data) =>
-    set((s) => ({
-      userConfigs: s.userConfigs.map((c) =>
-        c.id === id ? { ...c, ...data } : c
-      ),
-    })),
+      updateUserConfig: (id, data) =>
+        set((s) => ({
+          userConfigs: s.userConfigs.map((c) =>
+            c.id === id ? { ...c, ...data } : c
+          ),
+        }), false, "updateUserConfig"),
 
-  removeUserConfig: (id) =>
-    set((s) => ({
-      userConfigs: s.userConfigs.filter((c) => c.id !== id),
-    })),
+      removeUserConfig: (id) =>
+        set((s) => ({
+          userConfigs: s.userConfigs.filter((c) => c.id !== id),
+        }), false, "removeUserConfig"),
 
-  getProvidersByCapability: (capability) =>
-    get().builtInProviders.filter((p) =>
-      p.capabilities.includes(capability)
-    ),
-}));
+      getProvidersByCapability: (capability) =>
+        get().builtInProviders.filter((p) =>
+          p.capabilities.includes(capability)
+        ),
+    }),
+    { name: "provider-store" }
+  )
+);
 
 export type { UserProviderConfig };
